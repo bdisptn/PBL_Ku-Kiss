@@ -20,7 +20,7 @@ if (isset($_POST['tambah_produk'])) {
         if ($hasil['ok']) {
             $gambar = $hasil['nama_file'];
         } else {
-            $pesan = $hasil['pesan'];
+            $pesan = 'gagal:' . $hasil['pesan'];
         }
     }
 
@@ -51,7 +51,7 @@ if (isset($_POST['edit_produk'])) {
         if ($hasil['ok']) {
             $gambar = $hasil['nama_file'];
         } else {
-            $pesan = $hasil['pesan'];
+            $pesan = 'gagal:' . $hasil['pesan'];
         }
     }
 
@@ -107,6 +107,9 @@ if (isset($_GET['edit'])) {
   <aside class="side d-flex flex-column">
     <div class="side-brand"><i class="bi bi-cookie me-2"></i>Ku-Kiss Admin</div>
     <a href="produk.php" class="on"><i class="bi bi-tag me-2"></i>Produk</a>
+    <a href="batch.php"><i class="bi bi-calendar-range me-2"></i>Batch PO</a>
+    <a href="pesanan.php"><i class="bi bi-receipt me-2"></i>Pesanan</a>
+    <a href="pengeluaran.php"><i class="bi bi-cash-stack me-2"></i>Pengeluaran</a>
     <a href="#" class="out mt-auto py-3" onclick="if(confirm('Yakin logout?'))location.href='logout.php'">Logout</a>
   </aside>
 
@@ -148,7 +151,7 @@ if (isset($_GET['edit'])) {
           </div>
           <div class="col-md-6">
             <label class="form-label fw-medium">Foto Produk <?= $edit ? '(kosongkan jika tidak diubah)' : '' ?></label>
-            <input type="file" name="gambar" accept="image/*" class="form-control">
+            <input type="file" name="gambar" accept=".jpg,.jpeg,.png,.webp" class="form-control">
           </div>
           <div class="col-md-6">
             <label class="form-label fw-medium">Deskripsi</label>
