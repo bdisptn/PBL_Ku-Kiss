@@ -1,11 +1,11 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
-<head>
-  <!-- Pengaturan dasar agar website nyaman dibuka di desktop maupun HP. -->
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="KU-KISS, toko cookies dengan beragam pilihan rasa.">
-  <title>KU-KISS | Cookies</title>
+    <head>
+        <!-- Pengaturan dasar agar website nyaman dibuka di desktop maupun HP. -->
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="description" content="KU-KISS, toko cookies dengan beragam pilihan rasa." />
+        <title>KU-KISS | Cookies</title>
 
   <!-- Bootstrap dipakai untuk layout, tombol, modal, dan komponen responsif. -->
   <link
@@ -29,38 +29,33 @@
   <!-- JavaScript menampilkan halaman pelanggan atau admin di area ini. -->
   <div id="root"></div>
 
-  <!-- Modal bersama untuk form admin dan informasi pembayaran. -->
-  <div class="modal fade" id="m" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-      <div class="modal-content box3d">
-        <div class="modal-header">
-          <h5 class="modal-title text-maroon" id="mt"></h5>
-          <button
-            type="button"
-            class="btn-close"
-            data-bs-dismiss="modal"
-            aria-label="Tutup"
-          ></button>
+        <!-- Modal bersama untuk form admin dan informasi pembayaran. -->
+        <div class="modal fade" id="m" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content box3d">
+                    <div class="modal-header">
+                        <h5 class="modal-title text-maroon" id="mt"></h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body" id="mb"></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-maroon" id="mok">Simpan</button>
+                    </div>
+                </div>
+            </div>
         </div>
-        <div class="modal-body" id="mb"></div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-maroon" id="mok">Simpan</button>
-        </div>
-      </div>
-    </div>
-  </div>
 
-  <!-- Bootstrap JavaScript dibutuhkan untuk modal dan menu mobile. -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <!-- Chart.js dipakai untuk grafik pada dashboard admin. -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
-  <!-- State dan komunikasi API harus dimuat sebelum komponen yang menggunakannya. -->
-  <script src="js/state.js?v=empty-profile-avatar-20261127a"></script>
-  <!-- Halaman pelanggan dan admin dipisah agar mudah dikembangkan. -->
-  <script src="js/customer.js?v=empty-profile-avatar-20261127a"></script>
-  <script src="js/admin.js?v=empty-profile-avatar-20261127a"></script>
-  <!-- Aksi/form dimuat setelah halaman; app.js menjadi entry point router. -->
-  <script src="js/actions.js?v=ku-kiss-readable-reason-cards-20261126a"></script>
-  <script src="js/app.js?v=customer-feedback-admin-sidebar-20261126c"></script>
-</body>
+        <!-- Bootstrap JavaScript dibutuhkan untuk modal dan menu mobile. -->
+        <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+        <!-- Chart.js dipakai untuk grafik pada dashboard admin. -->
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+        <!-- State dan komunikasi API harus dimuat sebelum komponen yang menggunakannya. -->
+        <script src="js/state.js?v=empty-profile-avatar-20261127a"></script>
+        <!-- Halaman pelanggan dan admin dipisah agar mudah dikembangkan. -->
+        <script src="js/customer.js?v=empty-profile-avatar-20261127a"></script>
+        <script src="js/admin.js?v=empty-profile-avatar-20261127a"></script>
+        <!-- Aksi/form dimuat setelah halaman; app.js menjadi entry point router. -->
+        <script src="js/actions.js?v=ku-kiss-readable-reason-cards-20261126a"></script>
+        <script src="js/app.js?v=customer-feedback-admin-sidebar-20261126c"></script>
+    </body>
 </html>

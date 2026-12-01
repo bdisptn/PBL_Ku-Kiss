@@ -29,6 +29,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Bukti sebelum/sesudah pesanan disimpan lewat `order-evidence-save` dan hanya dapat dilihat admin atau pelanggan pemilik pesanan melalui `order-evidence`.
 - Alasan penolakan pembayaran disimpan pada pesanan dan dikirim sebagai `payment_reason` pada respons API.
 - Alasan pembatalan pelanggan wajib dipilih atau ditulis, disimpan pada pesanan, dan ditampilkan kepada admin serta pelanggan.
+- Jika pesanan lunas dibatalkan, refund otomatis masuk status menunggu. Pelanggan dapat melihat status dan jumlah refund pada detail/riwayat pesanan; admin menandai refund selesai hanya setelah pengembalian dana manual benar-benar dilakukan. Refund selesai tidak lagi dihitung sebagai pemasukan.
 - Jalankan ulang `database/schema.sql` setelah pembaruan untuk menambahkan tabel bahan baku/notifikasi, relasi bahan pada pengeluaran, serta kolom/indeks yang diperlukan pada database yang sudah ada.
 - Untuk menambahkan tabel tarif ongkir dan mengisi tarif awal, jalankan `database/schema.sql` lalu `database/seed.sql`. Perubahan nominal selanjutnya dapat dilakukan pada tabel `wilayah_ongkir`.
 
