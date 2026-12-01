@@ -1,0 +1,60 @@
+<?php
+// Menyediakan ringkasan dashboard admin dari transaksi dan data operasional.
+function admin_summary(array $admin): array
+{
+    $orders = order_list(null);
+    $expenses = db()
+        ->query(
+            'SELECT id_pengeluaran AS id, id_bahan AS ingredient_id,
+            tanggal_pengeluaran AS expense_date,
+            COALESCE(keterangan, \'\') AS description, total_pengeluaran AS amount
+     FROM pengeluaran ORDER BY tanggal_pengeluaran DESC, id_pengeluaran DESC',
+        )
+        ->fetchAll();
+    $products = product_list();
+    $feedback = db()->prepare(
+        'SELECT f.id_feedback AS id, COALESCE(p.nama, p.username) AS customer_name,
+            f.id_pesanan AS order_id, f.pesan AS message,
+            f.lampiran_path AS attachment_path, f.tanggal_feedback AS created_at,
+            n.id_notifikasi AS notification_id, n.dibaca_pada AS read_at
+     FROM feedback f
+     JOIN pelanggan p ON p.id_pelanggan = f.id_pelanggan
+     LEFT JOIN notifikasi_aplikasi n
+       ON n.id_feedback = f.id_feedback AND n.id_admin = ?
+     ORDER BY f.tanggal_feedback DESC, f.id_feedback DESC',
+    );
+    $feedback->execute([$admin['id']]);
+    $feedback = $feedback->fetchAll();
+    foreach ($feedback as &$item) {
+        $path = $item['attachment_path'];
+        $item['has_attachment'] = is_string($path) && $path !== '';
+        $extension = $item['has_attachment'] ? strtolower(pathinfo($path, PATHINFO_EXTENSION)) : '';
+        $item['attachment_type'] = in_array($extension, ['mp4', 'webm', 'mov'], true) ? 'video' : 'image';
+        unset($item['attachment_path']);
+        $item['id'] = (int) $item['id'];
+        if ($item['order_id'] !== null) {
+            $item['order_id'] = (int) $item['order_id'];
+        }
+        if ($item['notification_id'] !== null) {
+            $item['notification_id'] = (int) $item['notification_id'];
+        }
+    }
+    unset($item);
+    foreach ($expenses as &$expense) {
+        $expense['id'] = (int) $expense['id'];
+        $expense['ingredient_id'] = $expense['ingredient_id'] === null ? null : (int) $expense['ingredient_id'];
+        $expense['amount'] = (int) $expense['amount'];
+    }
+    unset($expense);
+    return [
+        'orders' => $orders,
+        'expenses' => $expenses,
+        'products' => $products,
+        'categories' => category_list(),
+        'ingredients' => ingredient_list(),
+        'batches' => batch_list(),
+        'batch_product_recap' => batch_product_recap(),
+        'feedback' => $feedback,
+        'notifications' => notification_list($admin),
+    ];
+}
