@@ -1,0 +1,82 @@
+<?php
+// Menyimpan perubahan nama dan nomor telepon pada profil pelanggan.
+function update_profile(array $user): never
+{
+    csrf_check();
+    $data = $_POST ?: request_data();
+    $name = valid_text($data['name'] ?? '', 'Nama', 100);
+    if ($user['role'] === 'admin') {
+        db()
+            ->prepare('UPDATE admin SET nama = ? WHERE id_admin = ?')
+            ->execute([$name, $user['id']]);
+        $_SESSION['user'] = user_record((int) $user['id'], 'admin');
+        json_response(['user' => $_SESSION['user'], 'message' => 'Profil berhasil disimpan.']);
+    }
+    $phone = valid_text($data['phone'] ?? '', 'Nomor handphone', 20, false);
+    $photoPath = uploaded_image('photo', 'public/uploads/profiles');
+    $existing = user_record((int) $user['id'], 'customer');
+    $nextPhoto = $photoPath ?? $existing['photo_path'];
+    try {
+        db()
+            ->prepare('UPDATE pelanggan SET nama = ?, no_telp = ?, foto = ? WHERE id_pelanggan = ?')
+            ->execute([$name, $phone, $nextPhoto, $user['id']]);
+    } catch (Throwable $error) {
+        if ($photoPath) {
+            remove_public_upload($photoPath);
+        }
+        throw $error;
+    }
+    if ($photoPath && $existing['photo_path'] !== $photoPath) {
+        remove_public_upload($existing['photo_path']);
+    }
+    $_SESSION['user'] = user_record((int) $user['id'], 'customer');
+    json_response(['user' => $_SESSION['user'], 'message' => 'Profil berhasil disimpan.']);
+}
+
+// Memeriksa password saat ini sebelum menyimpan hash password yang baru.
+function change_password(array $user): never
+{
+    csrf_check();
+    $data = request_data();
+    $current = $data['current_password'] ?? '';
+    $next = $data['new_password'] ?? '';
+    if (
+        !is_string($current) ||
+        !is_string($next) ||
+        strlen($current) > 200 ||
+        strlen($next) < 10 ||
+        strlen($next) > 200
+    ) {
+        json_response(['error' => 'Password baru harus terdiri dari 10 sampai 200 karakter.'], 422);
+    }
+    $table = $user['role'] === 'admin' ? 'admin' : 'pelanggan';
+    $idColumn = $user['role'] === 'admin' ? 'id_admin' : 'id_pelanggan';
+    $stmt = db()->prepare("SELECT password FROM $table WHERE $idColumn = ?");
+    $stmt->execute([$user['id']]);
+    $hash = $stmt->fetchColumn();
+    if (!$hash || !password_verify($current, $hash)) {
+        json_response(['error' => 'Password saat ini tidak sesuai.'], 422);
+    }
+    db()
+        ->prepare("UPDATE $table SET password = ? WHERE $idColumn = ?")
+        ->execute([password_hash($next, PASSWORD_DEFAULT), $user['id']]);
+    session_regenerate_id(true);
+    $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    json_response(['csrf' => $_SESSION['csrf'], 'message' => 'Password berhasil diperbarui.']);
+}
+
+// Menghapus foto profil pelanggan dan membersihkan file lama bila ada.
+function delete_profile_photo(array $user): never
+{
+    csrf_check();
+    if ($user['role'] !== 'customer') {
+        json_response(['error' => 'Foto profil hanya tersedia untuk akun pelanggan.'], 403);
+    }
+    $existing = user_record((int) $user['id'], 'customer');
+    db()
+        ->prepare('UPDATE pelanggan SET foto = NULL WHERE id_pelanggan = ?')
+        ->execute([$user['id']]);
+    remove_public_upload($existing['photo_path']);
+    $_SESSION['user'] = user_record((int) $user['id'], 'customer');
+    json_response(['user' => $_SESSION['user'], 'message' => 'Foto profil berhasil dihapus.']);
+}
