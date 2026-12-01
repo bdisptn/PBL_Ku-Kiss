@@ -1,4 +1,5 @@
 </div></div></div></div>
+<!-- Skrip interaksi sederhana untuk pencarian, filter bulan, dan modal bukti. -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
 // Pencarian di topbar: menyaring baris tabel yang tampil (hanya tampilan).

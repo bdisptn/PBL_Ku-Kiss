@@ -6,6 +6,14 @@ koneksi/kredensial.php
 public/uploads/*
 !public/uploads/.gitkeep
 
+# Berkas unggahan pengguna (folder tetap ada lewat .gitkeep)
+storage/evidence/*
+!storage/evidence/.gitkeep
+storage/feedback/*
+!storage/feedback/.gitkeep
+storage/payments/*
+!storage/payments/.gitkeep
+
 # File editor dan sistem
 .vscode/
 .idea/
