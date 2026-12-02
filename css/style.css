@@ -21,6 +21,11 @@ body {
     color: #292929;
 }
 
+.home-description,
+.about-description {
+    text-align: justify;
+}
+
 button,
 input,
 select,
@@ -97,6 +102,20 @@ textarea,
     object-fit: cover;
     border-radius: 50%;
     vertical-align: middle;
+}
+
+.mobile-notification-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    color: #333;
+    text-decoration: none;
+}
+
+.mobile-notification-link:hover {
+    color: var(--maroon);
 }
 
 .btn-maroon {
@@ -182,6 +201,13 @@ textarea,
     object-fit: contain;
 }
 
+.cat img.double-choco-image {
+    width: 130px;
+    height: 130px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
 .ri {
     overflow: hidden;
 }
@@ -192,6 +218,10 @@ textarea,
     flex-shrink: 0;
     object-fit: contain;
     background: #fff;
+}
+
+.ri-img.double-choco-image {
+    clip-path: circle(75px at 50% 50%);
 }
 
 .round-btn {
@@ -1164,6 +1194,10 @@ body.admin-menu-open {
         width: 120px;
         height: 120px;
     }
+
+    .ri-img.double-choco-image {
+        clip-path: circle(60px at 50% 50%);
+    }
 }
 
 @media (max-width: 480px) {
@@ -1434,6 +1468,48 @@ body.admin-menu-open {
    Revisi tampilan pelanggan
    ========================================================= */
 
+.customer-home .home-search {
+    margin-right: auto;
+    margin-left: 0;
+}
+
+.home-hero-card {
+    align-items: flex-start !important;
+}
+
+.home-hero-card > div {
+    min-width: 0;
+}
+
+.payment-proof-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.qris-action-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    margin-left: auto;
+}
+
+@media (max-width: 575px) {
+    .payment-proof-header .chip {
+        padding: 2px;
+        font-size: 9px;
+    }
+
+    .payment-proof-header .btn {
+        padding: 0.15rem 0.2rem;
+        font-size: 0.6rem;
+        white-space: nowrap;
+    }
+}
+
 /* Gambar pada halaman detail produk berada di tengah area gambar. */
 .product-detail-image {
     flex: 0 1 340px;
@@ -1541,6 +1617,14 @@ body.admin-menu-open {
 }
 
 @media (max-width: 768px) {
+    .home-hero-card {
+        flex-direction: column;
+    }
+
+    .home-hero-card .hero-img {
+        align-self: center;
+    }
+
     .product-detail-image {
         flex: 1 1 100%;
         min-height: 220px;
@@ -1584,7 +1668,7 @@ body.admin-menu-open {
     }
 }
 
-/* Revisi tambahan: nama produk katalog satu baris */
+/* Katalog Home: satu baris geser agar bentuk kartu awal tetap terjaga. */
 .catalog-row {
     align-items: stretch;
 }
@@ -1597,10 +1681,16 @@ body.admin-menu-open {
 
 .cat-name {
     width: 100%;
-    min-height: 1.5em;
-    white-space: nowrap;
+    min-height: 2.7em;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
     font-size: clamp(14px, 1.05vw, 15px);
     letter-spacing: -0.25px;
+}
+
+.cat .btn {
+    margin-top: auto;
 }
 
 /* QRIS modal: tampilkan gambar lengkap dan responsif */
