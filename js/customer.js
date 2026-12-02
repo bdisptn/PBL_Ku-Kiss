@@ -4,7 +4,11 @@
 const unreadCustomerNotificationCount = () => customerNotificationItems.filter(item => !item.read_at).length;
 const nav = () => `<nav class="navbar navbar-expand-lg bg-white nav-3d sticky-top"><div class="container">
 <a class="navbar-brand brand" href="#/"><img src="img/logo.png" class="logo">KU-KISS</a>
+<div class="d-flex align-items-center gap-2 ms-auto d-lg-none">
+${user?.role === 'customer' ? `<a class="mobile-notification-link" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca"><span class="notification-bell"><i class="bi bi-bell"></i>${unreadCustomerNotificationCount() ? `<span class="notification-count">${unreadCustomerNotificationCount() > 99 ? '99+' : unreadCustomerNotificationCount()}</span>` : ''}</span></a>` : ''}
+<a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil" aria-label="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a>
 <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#nv"><span class="navbar-toggler-icon"></span></button>
+</div>
 <div id="nv" class="collapse navbar-collapse"><ul class="navbar-nav ms-auto align-items-lg-center gap-lg-4">
 ${[
     ['', 'house', 'Home'],
@@ -17,12 +21,12 @@ ${[
 ${user?.role === 'customer' ? '<li><a class="nav-link" href="#/riwayat"><i class="bi bi-receipt"></i> Pesanan Saya</a></li>' : ''}
 ${
     user?.role === 'customer'
-        ? `<li><a class="nav-link notification-link" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca">
+        ? `<li class="d-none d-lg-block"><a class="nav-link notification-link" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca">
   <span class="notification-bell"><i class="bi bi-bell"></i>${unreadCustomerNotificationCount() ? `<span class="notification-count">${unreadCustomerNotificationCount() > 99 ? '99+' : unreadCustomerNotificationCount()}</span>` : ''}</span>
 </a></li>`
         : ''
 }
-<li><a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>
+<li class="d-none d-lg-block"><a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>
 <li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
 </ul></div></div></nav>`;
 const foot =
@@ -147,7 +151,7 @@ const list = (ps, btn) =>
     ps
         .map(
             p =>
-                `<div class="box3d ri hov d-flex align-items-center mb-4" onclick="go(${p.id})"><img class="ri-img" src="${productImage(p.img)}" alt="${p.nama}"><div class="p-3 flex-grow-1 align-self-start"><h6>${p.nama}</h6><p class="text-muted small mb-2">${p.desc}</p><div class="fw-medium">${rp(p.harga)}</div></div>${btn ? `<button class="round-btn me-4" onclick="event.stopPropagation();add(${p.id})"><i class="bi bi-cart-fill"></i></button>` : ''}</div>`,
+                `<div class="box3d ri hov d-flex align-items-center mb-4" onclick="go(${p.id})"><img class="ri-img${/double\s*choco/i.test(p.nama) ? ' double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><div class="p-3 flex-grow-1 align-self-start"><h6>${p.nama}</h6><p class="text-muted small mb-2">${p.desc}</p><div class="fw-medium">${rp(p.harga)}</div></div>${btn ? `<button class="round-btn me-4" onclick="event.stopPropagation();add(${p.id})"><i class="bi bi-cart-fill"></i></button>` : ''}</div>`,
         )
         .join('');
 
@@ -163,11 +167,11 @@ const goToBestSellerBrownies = () => {
 
 const P = {
     home: () =>
-        searchBox('Cari Disini') +
-        `<div class="row g-4 mb-4"><div class="col-lg-7"><div class="box3d h-100 d-flex align-items-center gap-4 p-4"><img src="img/brownies.png" class="hero-img"><div><h5>Best Seller Brownies</h5><p class="text-muted small">Cokelat pekat yang kaya dan sedikit pahit berpadu dengan tekstur fudgy yang lembut dan lumer, seperti pelukan hangat dalam setiap gigitan. Dipanggang segar dengan penuh cinta, brownies ini siap jadi si manis favorit yang bikin kamu susah bilang cukup di setiap batch Open PO.</p><button class="btn btn-maroon w-100" onclick="goToBestSellerBrownies()">Beli Sekarang</button></div></div></div>
+        `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}
+        <div class="row g-4 mb-4"><div class="col-lg-7"><div class="box3d h-100 d-flex align-items-center gap-4 p-4 home-hero-card"><img src="img/brownies.png" class="hero-img"><div><h5>Best Seller Brownies</h5><p class="text-muted small home-description">Cokelat pekat yang kaya dan sedikit pahit berpadu dengan tekstur fudgy yang lembut dan lumer, seperti pelukan hangat dalam setiap gigitan. Dipanggang segar dengan penuh cinta, brownies ini siap jadi si manis favorit yang bikin kamu susah bilang cukup di setiap batch Open PO.</p><button class="btn btn-maroon w-100" onclick="goToBestSellerBrownies()">Beli Sekarang</button></div></div></div>
     <div class="col-lg-5"><div class="box3d h-100 p-4 text-center"><h5 class="mb-3">Cookies Terpopuler</h5><div class="popular-list">${[3, 4, 5].map(i => `<button type="button" class="popular-card hov" onclick="go(${i})" aria-label="Lihat ${prod(i).nama}"><img class="pop mb-2" src="${productImage(prod(i).img)}" alt="${prod(i).nama}"><span class="popular-name">${prod(i).nama}</span></button>`).join('')}</div></div></div></div>
-    <div class="pill mx-auto my-4">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
-    <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small">KuKiss lahir dari kecintaan terhadap camilan manis berkualitas. Kami menghadirkan beragam varian soft-baked cookies buatan rumah dengan tekstur renyah di luar dan lembut lumer di dalam, karena kami percaya cookies premium tidak harus menguras kantong. Setiap varian dibuat dengan bahan-bahan pilihan dan resep yang diracik dengan teliti, agar setiap gigitan menghadirkan rasa yang konsisten dan berkesan. Untuk menjaga kesegaran dan cita rasa terbaik, KuKiss dijalankan dengan sistem Open Pre-Order (PO), di mana setiap pesanan dipanggang segar langsung dari oven sehingga tiba di tangan Anda dalam kondisi paling nikmat. Cocok untuk menemani hari-hari Anda, menjadi hadiah istimewa, atau melengkapi momen berkumpul bersama orang tersayang.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div>`,
+    <div class="pill mx-auto my-4">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
+    <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small about-description">KuKiss lahir dari kecintaan terhadap camilan manis berkualitas. Kami menghadirkan beragam varian soft-baked cookies buatan rumah dengan tekstur renyah di luar dan lembut lumer di dalam, karena kami percaya cookies premium tidak harus menguras kantong. Setiap varian dibuat dengan bahan-bahan pilihan dan resep yang diracik dengan teliti, agar setiap gigitan menghadirkan rasa yang konsisten dan berkesan. Untuk menjaga kesegaran dan cita rasa terbaik, KuKiss dijalankan dengan sistem Open Pre-Order (PO), di mana setiap pesanan dipanggang segar langsung dari oven sehingga tiba di tangan Anda dalam kondisi paling nikmat. Cocok untuk menemani hari-hari Anda, menjadi hadiah istimewa, atau melengkapi momen berkumpul bersama orang tersayang.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div></div>`,
     // Penjelasan about us
 
     menu: () =>
@@ -245,10 +249,13 @@ const P = {
         }
       </div>
       <div class="sec">
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-2"><span class="chip">Detail Pembayaran</span><button type="button" class="btn btn-maroon btn-sm" onclick="showQris()"><i class="bi bi-eye"></i> Lihat Kode QRIS</button></div>
-        <div class="d-flex align-items-center gap-2"><i class="bi bi-qr-code fs-4 text-maroon"></i><span class="chip px-5">QRIS</span></div>
+        <div class="payment-proof-header">
+          <span class="chip">Detail Pembayaran</span>
+          <div class="qris-action-group"><span class="chip payment-qris-label">QRIS</span><button type="button" class="btn btn-maroon btn-sm" onclick="showQris()"><i class="bi bi-eye"></i> Lihat Barcode</button></div>
+        </div>
+        <label for="bk" class="chip mt-2">Upload Bukti Pembayaran</label>
+        <input type="file" id="bk" class="form-control mt-2" accept="image/jpeg,image/png,image/webp" onchange="bukti=true;$('#bkl').textContent=this.files[0].name"><small class="form-text text-muted">Format JPG, PNG, atau WebP.</small>
       </div>
-      <div class="sec"><label for="bk" class="chip">Upload Bukti Pembayaran</label><input type="file" id="bk" class="form-control mt-2" accept="image/jpeg,image/png,image/webp" onchange="bukti=true;$('#bkl').textContent=this.files[0].name"><small class="form-text text-muted">Format JPG, PNG, atau WebP.</small></div>
       <div class="d-flex justify-content-between my-3 fw-semibold"><span>Total Pembayaran</span><span>${rp(sub() + ongkir)}</span></div>
       <button class="btn btn-maroon w-100 py-2" onclick="order()" ${mode === 'Pengantaran' && !selectedArea ? 'disabled' : ''}>Buat Pesanan</button>
     </div>`;
