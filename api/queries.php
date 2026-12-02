@@ -70,15 +70,14 @@ function batch_product_recap(): array
 {
     return db()
         ->query(
-            "SELECT b.id_batch AS batch_id, p.id_produk AS product_id,
-            p.nama_produk AS product_name, SUM(d.jumlah) AS quantity
+            "SELECT b.id_batch AS batch_id, d.id_produk AS product_id,
+            d.nama_produk AS product_name, SUM(d.jumlah) AS quantity
      FROM pesanan o
      JOIN batch_po b ON b.id_batch = o.id_batch
      JOIN detail_pesanan d ON d.id_pesanan = o.id_pesanan
-     JOIN produk p ON p.id_produk = d.id_produk
      WHERE o.status_pembayaran = 'Lunas' AND o.status_refund <> 'Selesai'
-     GROUP BY b.id_batch, p.id_produk, p.nama_produk
-     ORDER BY b.id_batch DESC, p.nama_produk",
+     GROUP BY b.id_batch, d.id_produk, d.nama_produk
+     ORDER BY b.id_batch DESC, d.nama_produk",
         )
         ->fetchAll();
 }
@@ -107,7 +106,7 @@ function order_list(?int $customerId): array
                  p.nama AS customer_name, p.email AS customer_email,
                  COALESCE(p.no_telp, '') AS customer_phone
           FROM pesanan o
-          JOIN pelanggan p ON p.id_pelanggan = o.id_pelanggan
+          JOIN pengguna p ON p.id_pengguna = o.id_pelanggan AND p.role = 'customer'
           JOIN batch_po b ON b.id_batch = o.id_batch";
     if ($customerId !== null) {
         $sql .= ' WHERE o.id_pelanggan = :user_id';
@@ -121,9 +120,9 @@ function order_list(?int $customerId): array
         $ids = array_map(static fn($order) => (int) $order['id'], $orders);
         $placeholders = implode(',', array_fill(0, count($ids), '?'));
         $itemStmt = db()->prepare(
-            "SELECT d.id_pesanan AS order_id, p.nama_produk AS product_name,
-              d.jumlah AS quantity, d.subtotal / d.jumlah AS unit_price
-       FROM detail_pesanan d JOIN produk p ON p.id_produk = d.id_produk
+            "SELECT d.id_pesanan AS order_id, d.nama_produk AS product_name,
+              d.jumlah AS quantity, d.harga_satuan AS unit_price
+       FROM detail_pesanan d
        WHERE d.id_pesanan IN ($placeholders) ORDER BY d.id_detail",
         );
         $itemStmt->execute($ids);

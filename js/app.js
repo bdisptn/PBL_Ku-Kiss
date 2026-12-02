@@ -53,7 +53,10 @@ async function render() {
                   : (A[a] || A.dashboard)();
         root.innerHTML = adminLayout(a || 'dashboard', halamanAdmin);
         startAdminNotificationPolling();
-        if (a === 'penjualan') filterAdminOrders();
+        if (a === 'penjualan') {
+            filterAdminOrders();
+            filterPurchaseRankings();
+        }
         else if (a === 'bahan') filterIngredients();
         else if (adminSearchText) adminGlobalSearch(adminSearchText);
     } else {

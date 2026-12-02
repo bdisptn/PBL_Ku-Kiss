@@ -33,7 +33,7 @@ function notify_admins(PDO $pdo, ?int $orderId, ?int $feedbackId, string $type, 
     $stmt = $pdo->prepare(
         'INSERT INTO notifikasi_aplikasi
        (id_admin, id_pesanan, id_feedback, jenis_notifikasi, judul, isi_pesan)
-     SELECT id_admin, ?, ?, ?, ?, ? FROM admin',
+     SELECT id_pengguna, ?, ?, ?, ?, ? FROM pengguna WHERE role = \'admin\'',
     );
     $stmt->execute([$orderId, $feedbackId, $type, $title, $message]);
 }
@@ -54,7 +54,7 @@ function notify_customers(PDO $pdo, string $type, string $title, string $message
     $pdo->prepare(
         'INSERT INTO notifikasi_aplikasi
        (id_pelanggan, jenis_notifikasi, judul, isi_pesan)
-     SELECT id_pelanggan, ?, ?, ? FROM pelanggan',
+     SELECT id_pengguna, ?, ?, ? FROM pengguna WHERE role = \'customer\'',
     )->execute([$type, $title, $message]);
 }
 

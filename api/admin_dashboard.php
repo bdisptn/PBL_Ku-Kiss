@@ -5,7 +5,7 @@ function admin_summary(array $admin): array
     $orders = order_list(null);
     $expenses = db()
         ->query(
-            'SELECT id_pengeluaran AS id, id_bahan AS ingredient_id,
+            'SELECT id_pengeluaran AS id, id_batch AS batch_id, id_bahan AS ingredient_id,
             tanggal_pengeluaran AS expense_date,
             COALESCE(keterangan, \'\') AS description, total_pengeluaran AS amount
      FROM pengeluaran ORDER BY tanggal_pengeluaran DESC, id_pengeluaran DESC',
@@ -13,15 +13,15 @@ function admin_summary(array $admin): array
         ->fetchAll();
     $products = product_list();
     $feedback = db()->prepare(
-        'SELECT f.id_feedback AS id, COALESCE(p.nama, p.username) AS customer_name,
+        "SELECT f.id_feedback AS id, COALESCE(p.nama, p.username) AS customer_name,
             f.id_pesanan AS order_id, f.pesan AS message,
             f.lampiran_path AS attachment_path, f.tanggal_feedback AS created_at,
             n.id_notifikasi AS notification_id, n.dibaca_pada AS read_at
      FROM feedback f
-     JOIN pelanggan p ON p.id_pelanggan = f.id_pelanggan
+     JOIN pengguna p ON p.id_pengguna = f.id_pelanggan AND p.role = 'customer'
      LEFT JOIN notifikasi_aplikasi n
        ON n.id_feedback = f.id_feedback AND n.id_admin = ?
-     ORDER BY f.tanggal_feedback DESC, f.id_feedback DESC',
+     ORDER BY f.tanggal_feedback DESC, f.id_feedback DESC",
     );
     $feedback->execute([$admin['id']]);
     $feedback = $feedback->fetchAll();

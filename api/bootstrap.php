@@ -225,21 +225,14 @@ function remove_private_upload(?string $path): void
 // Mengambil data akun sesuai peran dan menyamakan bentuk data admin/pelanggan.
 function user_record(int $id, string $role): ?array
 {
-    if ($role === 'admin') {
-        $stmt = db()->prepare(
-            'SELECT id_admin AS id, nama AS name, username AS email,
-              \'\' AS phone, \'admin\' AS role, NULL AS photo_path
-       FROM admin WHERE id_admin = ?',
-        );
-    } else {
-        $stmt = db()->prepare(
-            'SELECT id_pelanggan AS id, COALESCE(nama, username) AS name,
-              email, COALESCE(no_telp, \'\') AS phone, \'customer\' AS role,
-              foto AS photo_path
-       FROM pelanggan WHERE id_pelanggan = ?',
-        );
-    }
-    $stmt->execute([$id]);
+    $stmt = db()->prepare(
+        'SELECT id_pengguna AS id, nama AS name,
+            CASE WHEN role = \'admin\' THEN username ELSE email END AS email,
+            COALESCE(no_telp, \'\') AS phone, role,
+            CASE WHEN role = \'customer\' THEN foto ELSE NULL END AS photo_path
+     FROM pengguna WHERE id_pengguna = ? AND role = ?',
+    );
+    $stmt->execute([$id, $role]);
     return $stmt->fetch() ?: null;
 }
 

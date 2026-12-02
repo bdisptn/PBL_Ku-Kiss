@@ -13,14 +13,16 @@ $menu = [
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
-<link href="../css/style.css" rel="stylesheet">
-<style>@media print{.side,.topbar,.no-print{display:none!important}}</style></head><body>
-<div class="d-flex"><aside class="side d-flex flex-column"><div class="side-brand">Admin KU-KISS</div>
+<link href="../css/style.css?v=responsive-admin-menu-20261202a" rel="stylesheet">
+<style>@media print{.side,.topbar,.no-print,.admin-overlay{display:none!important}}</style></head><body>
+<div class="admin-shell"><button class="admin-overlay" id="adminMenuOverlay" type="button" aria-label="Tutup menu" hidden></button>
+<aside class="side" id="adminSidebar" aria-label="Navigasi admin"><div class="side-brand">Admin KU-KISS</div>
 <?php foreach ($menu as $file => [$ikon, $teks]): ?><a class="<?= ($aktif ?? '') === $file
     ? 'on'
     : '' ?>" href="<?= $file ?>.php"><i class="bi bi-<?= $ikon ?> me-2"></i><?= $teks ?></a><?php endforeach; ?>
 <a class="out mt-auto py-3" href="login.php">Logout</a></aside>
-<div class="flex-grow-1"><div class="topbar d-flex justify-content-between align-items-center no-print">
-<div class="search m-0 w-50"><i class="bi bi-search"></i><input id="cariGlobal" placeholder="Cari Disini"></div>
-<span class="small">Hi, Selamat Datang Admin <i class="bi bi-person-circle avatar ms-2"></i></span></div>
-<div class="p-4"><div class="box3d p-4">
+<div class="admin-main"><div class="topbar no-print">
+<button class="admin-menu-toggle" id="adminMenuToggle" type="button" aria-label="Buka menu" aria-controls="adminSidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
+<div class="search m-0"><i class="bi bi-search"></i><input id="cariGlobal" placeholder="Cari Disini"></div>
+<span class="small">Hi, Selamat Datang Admin</span></div>
+<main class="admin-content"><div class="box3d admin-card">
