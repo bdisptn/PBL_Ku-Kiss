@@ -558,6 +558,40 @@ async function closeBatch(id) {
 }
 
 // Pengeluaran
+// TODO: ganti jumlah dan satuan lokal ini dengan field endpoint expense-save.
+let mockExpenseStockWeights = load('mockExpenseStockWeights', {});
+
+const savedExpenseQuantity = record =>
+    Number(record && typeof record === 'object' ? record.quantity || 0 : record || 0);
+const savedExpenseUnit = (record, fallback = 'gram') => {
+    const unit = record && typeof record === 'object' ? record.unit : fallback;
+    return BAHAN_UNITS.includes(unit) ? unit : 'gram';
+};
+
+function ingredientHasUnitHistory(ingredientId) {
+    return (
+        outs.some(expense => expense.ingredientId === ingredientId) ||
+        batchIngredientConsumption.some(item => item.ingredientId === ingredientId)
+    );
+}
+
+function syncExpenseUnit(ingredientId) {
+    const ingredient = ingredients.find(item => item.id === Number(ingredientId));
+    if (!ingredient) return;
+    const unitSelect = $('#expenseUnit');
+    unitSelect.value = ingredient.unit;
+    unitSelect.disabled = Number(ingredient.stockQuantity) > 0 || ingredientHasUnitHistory(ingredient.id);
+    syncExpenseQuantityStep(unitSelect.value);
+}
+
+function syncExpenseQuantityStep(unit) {
+    const quantityInput = $('#expenseWeight');
+    if (quantityInput) {
+        quantityInput.min = unit === 'pcs' ? '1' : '0.01';
+        quantityInput.step = unit === 'pcs' ? '1' : '0.01';
+    }
+}
+
 function outForm(id) {
     const expense = outs.find(value => value.id === id);
     if (!ingredients.length) {
@@ -568,39 +602,134 @@ function outForm(id) {
         return;
     }
     const selectedIngredient = expense ? ingredients.find(ingredient => ingredient.id === expense.ingredientId) : null;
+    const savedRecord = expense ? mockExpenseStockWeights[expense.id] : null;
+    const savedWeight = savedExpenseQuantity(savedRecord);
+    const selectedUnit = savedExpenseUnit(savedRecord, selectedIngredient?.unit || 'gram');
     const ingredientOptions = ingredients
         .map(
             ingredient =>
                 `<option value="${ingredient.id}" ${selectedIngredient?.id === ingredient.id ? 'selected' : ''}>${escapeHTML(ingredient.name)}</option>`,
         )
         .join('');
+    const unitOptions = BAHAN_UNITS.map(
+        unit => `<option value="${unit}" ${unit === selectedUnit ? 'selected' : ''}>${unit}</option>`,
+    ).join('');
+    const unitLocked =
+        selectedIngredient &&
+        (Number(selectedIngredient.stockQuantity) > 0 || ingredientHasUnitHistory(selectedIngredient.id));
     modal(
         expense ? 'Edit Pengeluaran' : 'Tambah Pengeluaran',
         `${expense && !selectedIngredient ? '<div class="alert alert-warning py-2">Bahan dari catatan lama tidak ada di daftar bahan baku. Pilih bahan yang terdaftar untuk melanjutkan.</div>' : ''}
-    <label for="expenseDate" class="small mt-2">Tanggal</label><input id="expenseDate" type="date" class="form-control" value="${escapeHTML(expense?.tanggal || new Date().toLocaleDateString('sv-SE'))}" required>
-    <label for="expenseIngredient" class="small mt-2">Bahan baku</label><select id="expenseIngredient" class="form-select" required><option value="">Pilih bahan baku</option>${ingredientOptions}</select>
-    ${fld('expenseAmount', 'Jumlah pengeluaran (Rp)', expense?.jumlah || '', 'number')}`,
+    <label for="expenseIngredient" class="small mt-2">Bahan baku</label><select id="expenseIngredient" class="form-select" onchange="syncExpenseUnit(this.value)" required><option value="">Pilih bahan baku</option>${ingredientOptions}</select>
+    <div class="row g-2"><div class="col"><label for="expenseWeight" class="small mt-2">Jumlah bahan</label><input id="expenseWeight" type="number" min="0.01" step="${selectedUnit === 'pcs' ? '1' : '0.01'}" class="form-control" value="${savedWeight || ''}" required></div><div class="col-auto"><label for="expenseUnit" class="small mt-2">Satuan</label><select id="expenseUnit" class="form-select" onchange="syncExpenseQuantityStep(this.value)" ${unitLocked ? 'disabled' : ''}>${unitOptions}</select></div></div>
+    ${unitLocked ? '<small class="form-text text-muted">Satuan mengikuti bahan baku karena sudah memiliki stok atau riwayat.</small>' : ''}
+    <label for="expensePrice" class="small mt-2">Harga (Rp)</label><input id="expensePrice" type="number" min="1" step="1" class="form-control" value="${expense?.jumlah || ''}" required>`,
         async () => {
-            const date = val('expenseDate');
             const ingredientId = Number(val('expenseIngredient'));
             const ingredient = ingredients.find(value => value.id === ingredientId);
-            const amountValue = val('expenseAmount').trim();
-            const amount = Number(amountValue);
-            if (!date || !ingredient || !amountValue || !Number.isFinite(amount) || amount < 1) {
-                flash('Tanggal, bahan baku terdaftar, dan jumlah pengeluaran wajib diisi dengan benar.');
+            const weightValue = val('expenseWeight').trim();
+            const priceValue = val('expensePrice').trim();
+            const weight = Number(weightValue);
+            const price = Number(priceValue);
+            const unit = val('expenseUnit');
+            const previousWeight = savedExpenseQuantity(savedRecord);
+            const previousUnit = savedExpenseUnit(savedRecord, selectedIngredient?.unit || 'gram');
+            const previousIngredientId = expense?.ingredientId;
+            const sameIngredient = !expense || previousIngredientId === ingredient?.id;
+            if (
+                !ingredient ||
+                !weightValue ||
+                !Number.isFinite(weight) ||
+                weight <= 0 ||
+                !BAHAN_UNITS.includes(unit) ||
+                (unit === 'pcs' && !Number.isInteger(weight))
+            ) {
+                flash('Pilih bahan, jumlah positif, dan satuan yang valid. Jumlah pcs harus bilangan bulat.');
                 return false;
             }
-            await api('expense-save', {
+            if (!priceValue || !Number.isInteger(price) || price <= 0) {
+                flash('Harga harus berupa angka positif dalam rupiah.');
+                return false;
+            }
+            const previousIngredient = expense
+                ? ingredients.find(item => item.id === previousIngredientId)
+                : null;
+            if (expense && previousWeight > 0 && (!previousIngredient || previousUnit !== previousIngredient.unit)) {
+                flash('Satuan pengeluaran lama tidak cocok dengan satuan stok bahan. Periksa stok sebelum mengubah catatan ini.');
+                return false;
+            }
+            const stockWithoutPrevious =
+                sameIngredient && expense ? Number(ingredient.stockQuantity) - previousWeight : Number(ingredient.stockQuantity);
+            if (stockWithoutPrevious < 0) {
+                flash('Perubahan jumlah pengeluaran tidak boleh membuat stok menjadi negatif.');
+                return false;
+            }
+            if (
+                unit !== ingredient.unit &&
+                (stockWithoutPrevious > 0 || ingredientHasUnitHistory(ingredient.id))
+            ) {
+                flash('Satuan bahan tidak dapat diubah karena sudah memiliki stok atau riwayat. Samakan dengan satuan pada Bahan Baku.');
+                return false;
+            }
+            if (
+                (!sameIngredient &&
+                    previousWeight > 0 &&
+                    previousIngredient &&
+                    Number(previousIngredient.stockQuantity) - previousWeight < 0)
+            ) {
+                flash('Perubahan jumlah pengeluaran tidak boleh membuat stok menjadi negatif.');
+                return false;
+            }
+            const date = new Date().toLocaleDateString('sv-SE');
+            const result = await api('expense-save', {
                 method: 'POST',
                 body: {
                     id: expense?.id || 0,
                     expense_date: date,
                     ingredient_id: ingredient.id,
-                    amount,
+                    amount: price,
                 },
             });
             adminDataLoaded = false;
             await loadAdminData();
+            const matchingExpense = outs.find(
+                item =>
+                    item.ingredientId === ingredient.id &&
+                    item.tanggal === date &&
+                    item.jumlah === price &&
+                    !Object.prototype.hasOwnProperty.call(mockExpenseStockWeights, item.id),
+            );
+            const expenseId = Number(expense?.id || result.expense_id || matchingExpense?.id);
+            if (!Number.isSafeInteger(expenseId) || expenseId < 1) {
+                throw new Error('Pengeluaran tersimpan, tetapi ID-nya tidak ditemukan untuk memperbarui stok bahan.');
+            }
+            const savedIngredient = ingredients.find(item => item.id === ingredient.id);
+            if (!savedIngredient) throw new Error('Bahan baku tidak ditemukan saat memperbarui stok.');
+            if (expense && !sameIngredient && previousWeight > 0) {
+                const oldIngredient = ingredients.find(item => item.id === previousIngredientId);
+                if (oldIngredient) {
+                    oldIngredient.stockQuantity = Number(oldIngredient.stockQuantity) - previousWeight;
+                    oldIngredient.available = oldIngredient.stockQuantity > 0;
+                    mockIngredientStocks[oldIngredient.id] = oldIngredient.stockQuantity;
+                }
+            }
+            if (unit !== savedIngredient.unit) {
+                savedIngredient.unit = unit;
+                mockIngredientUnits[savedIngredient.id] = unit;
+            }
+            const recordedWeight = savedExpenseQuantity(mockExpenseStockWeights[expenseId]);
+            const updatedStock =
+                Number(savedIngredient.stockQuantity) + weight - (sameIngredient ? recordedWeight : 0);
+            if (updatedStock < 0) {
+                throw new Error('Stok berubah saat pengeluaran disimpan. Muat ulang data sebelum mencoba kembali.');
+            }
+            savedIngredient.stockQuantity = updatedStock;
+            savedIngredient.available = updatedStock > 0;
+            mockIngredientStocks[savedIngredient.id] = updatedStock;
+            mockExpenseStockWeights[expenseId] = { quantity: weight, unit };
+            save('mockIngredientStocks', mockIngredientStocks);
+            save('mockIngredientUnits', mockIngredientUnits);
+            save('mockExpenseStockWeights', mockExpenseStockWeights);
         },
     );
 }
@@ -730,24 +859,30 @@ function viewOrderEvidence(id, stage) {
     );
 }
 
-// Bahan baku dikelola sebagai daftar ketersediaan yang dipakai saat mencatat biaya.
+// Bahan baku baru dimulai tanpa stok; penambahan stok dilakukan melalui Pengeluaran.
 function ingredientForm(id) {
     const ingredient = id ? ingredients.find(item => item.id === id) : null;
     if (id && !ingredient) return flash('Bahan baku tidak ditemukan.');
-    const isAvailable = ingredient ? ingredientStatus(ingredient) === 'tersedia' : true;
+    const unitLocked =
+        ingredient &&
+        (Number(ingredient.stockQuantity) > 0 || ingredientHasUnitHistory(ingredient.id));
+    const unitOptions = BAHAN_UNITS.map(
+        unit => `<option value="${unit}" ${unit === (ingredient?.unit || 'gram') ? 'selected' : ''}>${unit}</option>`,
+    ).join('');
     modal(
         ingredient ? 'Edit Bahan Baku' : 'Tambah Bahan Baku',
-        fld('ingredientName', 'Nama bahan baku', ingredient?.name || '') +
-            `<label for="ingredientAvailability" class="form-label small mt-2">Ketersediaan</label>
-     <select id="ingredientAvailability" class="form-select">
-       <option value="true" ${isAvailable ? 'selected' : ''}>Tersedia</option>
-       <option value="false" ${!isAvailable ? 'selected' : ''}>Tidak tersedia</option>
-     </select>`,
+        `${fld('ingredientName', 'Nama bahan baku', escapeHTML(ingredient?.name || ''))}
+    <label for="ingredientUnit" class="small mt-2">Satuan stok</label><select id="ingredientUnit" class="form-select" ${unitLocked ? 'disabled' : ''}>${unitOptions}</select>
+    ${unitLocked ? '<small class="form-text text-muted">Satuan tidak dapat diubah setelah bahan memiliki stok atau riwayat.</small>' : ''}`,
         async () => {
             const name = val('ingredientName').trim();
-            const availabilityValue = val('ingredientAvailability');
-            if (!name || !['true', 'false'].includes(availabilityValue)) {
-                flash('Isi nama bahan baku dan pilih ketersediaannya.');
+            const unit = val('ingredientUnit');
+            if (!name) {
+                flash('Nama bahan baku wajib diisi.');
+                return false;
+            }
+            if (!BAHAN_UNITS.includes(unit)) {
+                flash('Pilih satuan bahan baku yang valid.');
                 return false;
             }
             if (
@@ -756,13 +891,114 @@ function ingredientForm(id) {
                 flash('Bahan baku dengan nama tersebut sudah ada.');
                 return false;
             }
+            if (
+                ingredient &&
+                unit !== ingredient.unit &&
+                (Number(ingredient.stockQuantity) > 0 || ingredientHasUnitHistory(ingredient.id))
+            ) {
+                flash('Satuan tidak dapat diubah setelah bahan memiliki stok atau riwayat.');
+                return false;
+            }
             const result = await api('ingredient-save', {
                 method: 'POST',
-                body: { id: ingredient?.id || 0, name, available: availabilityValue === 'true' },
+                body: { id: ingredient?.id || 0, name, available: Number(ingredient?.stockQuantity || 0) > 0 },
             });
             adminDataLoaded = false;
             await loadAdminData();
+            const savedIngredient =
+                ingredients.find(item => item.id === ingredient?.id) ||
+                ingredients.find(item => item.name.toLowerCase() === name.toLowerCase());
+            if (!savedIngredient) throw new Error('Bahan baku tersimpan, tetapi tidak ditemukan saat memuat ulang data.');
+            if (!ingredient) {
+                savedIngredient.stockQuantity = 0;
+                savedIngredient.available = false;
+                mockIngredientStocks[savedIngredient.id] = 0;
+            }
+            savedIngredient.unit = unit;
+            mockIngredientUnits[savedIngredient.id] = unit;
+            save('mockIngredientStocks', mockIngredientStocks);
+            save('mockIngredientUnits', mockIngredientUnits);
             flash(result.message);
+        },
+    );
+}
+
+function batchIngredientReport(batchId) {
+    const batch = batches.find(item => item.id === Number(batchId));
+    if (!batch || batch.status !== 'ditutup') {
+        return flash('Laporan bahan hanya dapat dibuat untuk batch yang sudah ditutup.');
+    }
+    if (batchIngredientConsumption.some(item => item.batchId === batch.id)) {
+        return flash('Laporan bahan baku untuk batch ini sudah dibuat dan tidak dapat diubah.');
+    }
+    if (!ingredients.length) {
+        return flash('Belum ada data bahan baku untuk dilaporkan.');
+    }
+    const rows = ingredients
+        .map(ingredient => {
+            const stockBefore = Number(ingredient.stockQuantity);
+            const stockFinal = stockBefore;
+            return `<div class="row align-items-center g-2 py-2 border-bottom">
+      <div class="col"><strong>${escapeHTML(ingredient.name)}</strong><small class="text-muted d-block">Stok awal batch: ${Number(stockBefore).toLocaleString('id-ID')} ${ingredient.unit}</small></div>
+      <div class="col-auto"><label class="small" for="reportStock${ingredient.id}">Stok akhir (${ingredient.unit})</label><input id="reportStock${ingredient.id}" data-report-stock="${ingredient.id}" type="number" min="0" max="${Number(stockBefore)}" step="${ingredient.unit === 'pcs' ? '1' : '0.01'}" value="${Number(stockFinal)}" class="form-control" required></div>
+    </div>`;
+        })
+        .join('');
+    modal(
+        `Laporan Bahan Baku — ${escapeHTML(batch.nama)}`,
+        `<p class="text-muted small">Masukkan stok akhir setiap bahan setelah batch ditutup. Selisih stok awal dan akhir dihitung sebagai stok terpakai.</p>${rows}`,
+        async () => {
+            const updates = [...document.querySelectorAll('[data-report-stock]')].map(input => {
+                const ingredient = ingredients.find(item => item.id === Number(input.dataset.reportStock));
+                const stockBefore = Number(ingredient?.stockQuantity);
+                const stockFinal = Number(input.value);
+                const usage = stockBefore - stockFinal;
+                return {
+                    ingredient,
+                    stockBefore,
+                    stockFinal,
+                    hasValue: input.value.trim() !== '',
+                    usage,
+                    validUnitQuantity: ingredient?.unit !== 'pcs' || Number.isInteger(stockFinal),
+                };
+            });
+            if (
+                updates.some(
+                    item =>
+                        !item.ingredient ||
+                        !item.hasValue ||
+                        !Number.isFinite(item.stockFinal) ||
+                        item.stockFinal < 0 ||
+                        item.stockFinal > item.stockBefore ||
+                        item.usage < 0 ||
+                        !item.validUnitQuantity,
+                )
+            ) {
+                flash('Jumlah pcs harus bilangan bulat. Laporan hanya dapat mengurangi atau mempertahankan stok; penambahan dilakukan melalui Pengeluaran.');
+                return false;
+            }
+            if (batchIngredientConsumption.some(item => item.batchId === batch.id)) {
+                flash('Laporan bahan baku untuk batch ini sudah dibuat dan tidak dapat diubah.');
+                return false;
+            }
+            // TODO: ganti laporan mock ini dengan endpoint penyimpanan pemakaian per batch.
+            updates.forEach(({ ingredient, stockBefore, stockFinal, usage }) => {
+                ingredient.stockQuantity = stockFinal;
+                ingredient.available = stockFinal > 0;
+                mockIngredientStocks[ingredient.id] = stockFinal;
+                const reportItem = {
+                    batchId: batch.id,
+                    ingredientId: ingredient.id,
+                    stockBefore,
+                    stockFinal,
+                    quantity: usage,
+                    unit: ingredient.unit,
+                };
+                batchIngredientConsumption.push(reportItem);
+            });
+            save('mockIngredientStocks', mockIngredientStocks);
+            save('mockBatchIngredientConsumption', batchIngredientConsumption);
+            flash('Laporan bahan baku batch berhasil disimpan.');
         },
     );
 }
@@ -798,8 +1034,14 @@ async function nextStatus(id) {
     }
 }
 
-// Grafik dashboard menampilkan keuntungan bulanan: pemasukan dikurangi pengeluaran.
+// Grafik dashboard menampilkan tren tahunan dan rincian per batch pada bulan terpilih.
 let chartDashboard = null;
+let dashboardChartMonth = '';
+
+function setDashboardChartMonth(month) {
+    dashboardChartMonth = month;
+    chart();
+}
 
 function chart() {
     const canvas = $('#ch');
@@ -811,27 +1053,172 @@ function chart() {
         return;
     }
     if (chartDashboard) chartDashboard.destroy();
-    const year = Number(YM.slice(0, 4));
-    const values = BULAN.map((_, index) => {
-        const month = `${year}-${String(index + 1).padStart(2, '0')}`;
-        return incomeForMonth(month) - expensesForMonth(month);
-    });
-    chartDashboard = new Chart(canvas, {
-        type: 'line',
-        data: {
-            labels: BULAN,
-            datasets: [
-                {
-                    label: 'Keuntungan',
-                    data: values,
-                    borderColor: '#0a8f4e',
-                    backgroundColor: 'rgba(10,143,78,.15)',
-                    fill: true,
-                    tension: 0.4,
+    const monthSelector = $('#dashboardChartMonth');
+    if (monthSelector) {
+        monthSelector.value = dashboardChartMonth;
+        if (monthSelector.value !== dashboardChartMonth) dashboardChartMonth = monthSelector.value;
+    }
+    const selectedMonth = dashboardChartMonth;
+    const summary = $('#dashboardChartSummary');
+    const caption = $('#dashboardChartCaption');
+    const selectedMonthLabel = selectedMonth
+        ? `${BULAN[Number(selectedMonth.slice(5, 7)) - 1]} ${selectedMonth.slice(0, 4)}`
+        : '';
+    const compactRupiah = value => {
+        const amount = Number(value) || 0;
+        const absoluteAmount = Math.abs(amount);
+        const format = number => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(number);
+        if (absoluteAmount >= 1_000_000_000) return `Rp ${format(amount / 1_000_000_000)} M`;
+        if (absoluteAmount >= 1_000_000) return `Rp ${format(amount / 1_000_000)} jt`;
+        if (absoluteAmount >= 1_000) return `Rp ${format(amount / 1_000)} rb`;
+        return `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)}`;
+    };
+    let type = 'line';
+    let labels;
+    let datasets;
+    if (selectedMonth) {
+        const monthBatches = batches
+            .filter(batch => batch.mulai.slice(0, 7) === selectedMonth)
+            .sort((a, b) => a.mulai.localeCompare(b.mulai) || a.id - b.id);
+        const incomeByBatch = monthBatches.map(batch => paidOrderIncome(batchOrders(batch)));
+        const expensesByBatch = monthBatches.map(batch =>
+            outs
+                .filter(expense => expense.batchId === batch.id)
+                .reduce((total, expense) => total + expense.jumlah, 0),
+        );
+        const profitByBatch = incomeByBatch.map((income, index) => income - expensesByBatch[index]);
+        const incomeTotal = incomeByBatch.reduce((total, value) => total + value, 0);
+        const expensesTotal = expensesByBatch.reduce((total, value) => total + value, 0);
+        const profitTotal = incomeTotal - expensesTotal;
+        labels = monthBatches.map(batch => batch.nama);
+        if (summary) {
+            summary.hidden = false;
+            $('#dashboardChartIncome').textContent = rp(incomeTotal);
+            $('#dashboardChartExpenses').textContent = rp(expensesTotal);
+            $('#dashboardChartProfit').textContent = rp(profitTotal);
+            $('#dashboardChartProfit').classList.toggle('text-danger', profitTotal < 0);
+        }
+        if (caption) {
+            caption.textContent = monthBatches.length
+                ? `Pemasukan, pengeluaran, dan laba/rugi per batch yang dibuka pada ${selectedMonthLabel}.`
+                : `Tidak ada batch yang dibuka pada ${selectedMonthLabel}.`;
+        }
+        datasets = [
+            {
+                label: 'Pemasukan',
+                data: incomeByBatch,
+                borderColor: '#00a884',
+                pointBackgroundColor: '#00a884',
+                pointRadius: incomeByBatch.map(value => (value === 0 ? 0 : 3)),
+                pointHoverRadius: 6,
+                pointHitRadius: 8,
+                borderWidth: 2,
+                fill: false,
+                tension: 0.4,
+            },
+            {
+                label: 'Pengeluaran',
+                data: expensesByBatch,
+                borderColor: '#e15b64',
+                pointBackgroundColor: '#e15b64',
+                pointRadius: expensesByBatch.map(value => (value === 0 ? 0 : 3)),
+                pointHoverRadius: 6,
+                pointHitRadius: 8,
+                borderWidth: 2,
+                fill: false,
+                tension: 0.4,
+            },
+            {
+                label: 'Laba/rugi',
+                data: profitByBatch,
+                borderColor: '#6b2a2c',
+                segment: {
+                    borderColor: context => (context.p1.parsed.y < 0 ? '#dc3545' : '#6b2a2c'),
                 },
-            ],
+                pointBackgroundColor: profitByBatch.map(value => (value < 0 ? '#dc3545' : '#6b2a2c')),
+                pointRadius: profitByBatch.map(value => (value === 0 ? 0 : 4)),
+                pointHoverRadius: 6,
+                pointHitRadius: 8,
+                borderWidth: 3,
+                backgroundColor: 'rgba(107,42,44,.08)',
+                fill: true,
+                tension: 0.4,
+            },
+        ];
+    } else {
+        if (summary) summary.hidden = true;
+        if (caption) caption.textContent = 'Laba/rugi bersih per bulan pada tahun berjalan.';
+        const year = Number(YM.slice(0, 4));
+        const values = BULAN.map((_, index) => {
+            const month = `${year}-${String(index + 1).padStart(2, '0')}`;
+            return incomeForMonth(month) - expensesForMonth(month);
+        });
+        labels = BULAN;
+        datasets = [
+            {
+                label: 'Keuntungan / Kerugian',
+                data: values,
+                borderColor: '#198754',
+                segment: {
+                    borderColor: context => (context.p1.parsed.y < 0 ? '#dc3545' : '#198754'),
+                },
+                backgroundColor: 'rgba(25,135,84,.10)',
+                pointBackgroundColor: values.map(value => (value < 0 ? '#dc3545' : '#198754')),
+                pointRadius: 4,
+                pointHoverRadius: 7,
+                borderWidth: 3,
+                fill: true,
+                tension: 0.4,
+            },
+        ];
+    }
+
+    chartDashboard = new Chart(canvas, {
+        type,
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: selectedMonth ? 'index' : 'nearest', intersect: false },
+            plugins: {
+                legend: {
+                    display: Boolean(selectedMonth),
+                    position: 'bottom',
+                    labels: { boxWidth: 12, boxHeight: 12, padding: 16 },
+                },
+                tooltip: {
+                    backgroundColor: '#342a2a',
+                    titleColor: '#fff',
+                    bodyColor: '#fff',
+                    padding: 12,
+                    callbacks: {
+                        title: context =>
+                            selectedMonth ? `Batch: ${context[0].label}` : context[0].label,
+                        label: context => `${context.dataset.label}: ${rp(context.parsed.y)}`,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { autoSkip: true, maxTicksLimit: selectedMonth ? 8 : 12, padding: 8 },
+                    title: { display: Boolean(selectedMonth), text: 'Batch PO' },
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        autoSkip: false,
+                        stepSize: 30000,
+                        callback: value => compactRupiah(value),
+                    },
+                    grid: { color: 'rgba(52,42,42,.08)' },
+                },
+            },
         },
-        options: { plugins: { legend: { display: false } } },
+    });
+    const activeChart = chartDashboard;
+    requestAnimationFrame(() => {
+        if (chartDashboard === activeChart) activeChart.resize();
     });
 }
 

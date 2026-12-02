@@ -26,7 +26,7 @@ ${
 </a></li>`
         : ''
 }
-<li class="d-none d-lg-block"><a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>
+${user?.role !== 'admin' ? `<li><a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
 <li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
 </ul></div></div></nav>`;
 const foot =
@@ -501,8 +501,11 @@ const P = {
   </section>`,
 
     profil: () => {
-        if (!user)
-            return `<div class="box3d p-5 text-center"><h5>Silakan masuk terlebih dahulu.</h5><a href="#/login" class="btn btn-maroon mt-2">Masuk</a></div>`;
+        if (user?.role !== 'customer') {
+            return user?.role === 'admin'
+                ? `<div class="box3d p-5 text-center"><h5>Halaman profil ini khusus pelanggan.</h5><a href="#/admin/dashboard" class="btn btn-maroon mt-2">Kembali ke Dashboard Admin</a></div>`
+                : `<div class="box3d p-5 text-center"><h5>Silakan masuk terlebih dahulu.</h5><a href="#/login" class="btn btn-maroon mt-2">Masuk</a></div>`;
+        }
         return `<div class="box3d profile-card">
       <div class="profile-heading"><img src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="profile-avatar"><h4>${user.nama}</h4></div>
       <form class="profile-body" onsubmit="saveProfile(event)">

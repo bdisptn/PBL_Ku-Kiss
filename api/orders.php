@@ -370,12 +370,22 @@ function order_create(array $user): never
         ]);
         $orderId = (int) $stmt->fetchColumn();
         $insertItem = $pdo->prepare(
-            'INSERT INTO detail_pesanan (id_pesanan, id_produk, jumlah, subtotal) VALUES (?, ?, ?, ?)',
+            'INSERT INTO detail_pesanan
+       (id_pesanan, id_produk, nama_produk, harga_satuan, jumlah, subtotal)
+       VALUES (?, ?, ?, ?, ?, ?)',
         );
         foreach ($items as $item) {
             $product = $item['product'];
             $quantity = $item['quantity'];
-            $insertItem->execute([$orderId, $product['id'], $quantity, (int) $product['price'] * $quantity]);
+            $unitPrice = (int) $product['price'];
+            $insertItem->execute([
+                $orderId,
+                $product['id'],
+                $product['name'],
+                $unitPrice,
+                $quantity,
+                $unitPrice * $quantity,
+            ]);
         }
         notify_admins(
             $pdo,

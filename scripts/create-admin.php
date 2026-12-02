@@ -33,7 +33,7 @@ if (strlen($password) < 12 || strlen($password) > 200) {
     exit(1);
 }
 
-// Simpan hash password, bukan password asli, ke tabel admin.
-$stmt = $pdo->prepare('INSERT INTO admin (username, password, nama) VALUES (?, ?, ?)');
+// Simpan hash password, bukan password asli, dengan role admin.
+$stmt = $pdo->prepare('INSERT INTO pengguna (username, password, nama, role) VALUES (?, ?, ?, \'admin\')');
 $stmt->execute([$username, password_hash($password, PASSWORD_DEFAULT), $name]);
 fwrite(STDOUT, "Akun admin berhasil dibuat.\n");
