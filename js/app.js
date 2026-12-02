@@ -45,7 +45,12 @@ async function render() {
             }
             if (sequence !== renderSequence) return;
         }
-        const halamanAdmin = a === 'laporan' && b ? reportDetail(b) : (A[a] || A.dashboard)();
+        const halamanAdmin =
+            a === 'laporan' && b
+                ? reportDetail(b)
+                : a === 'bahan' && b
+                  ? batchIngredientReportDetail(b)
+                  : (A[a] || A.dashboard)();
         root.innerHTML = adminLayout(a || 'dashboard', halamanAdmin);
         startAdminNotificationPolling();
         if (a === 'penjualan') filterAdminOrders();

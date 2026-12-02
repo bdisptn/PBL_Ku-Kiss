@@ -210,7 +210,7 @@ const A = {
         const today = new Date().toLocaleDateString('sv-SE');
         return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h4 class="mb-0">Batch PO</h4><button class="btn btn-info btn-sm text-white" onclick="batchForm()">+ Buat &amp; Buka Batch PO</button></div>
       <p class="text-muted mt-2">Pelanggan dapat checkout hanya selama tanggal batch yang berstatus dibuka. Pemasukan dihitung dari pesanan lunas yang terhubung langsung ke batch.</p>
-      ${tbl(
+      ${batches.length ? tbl(
           ['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Pemasukan', 'Status', 'Aksi'],
           batches.map((batch, i) => {
               const status =
@@ -228,7 +228,7 @@ const A = {
               const income = paidOrderIncome(batchOrders(batch));
               return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${rp(income)}</td><td>${batchHtml(status)}</td><td>${action}</td></tr>`;
           }),
-      )}`;
+      ) : '<div class="box3d p-3 text-muted">Belum ada data batch PO.</div>'}`;
     },
     bahan: () => ingredientsPage(),
     feedback: () => {
@@ -462,9 +462,7 @@ function adminGlobalSearch(value) {
 }
 
 function ingredientStatus(ingredient) {
-    const available =
-        typeof ingredient.available === 'boolean' ? ingredient.available : Number(ingredient.quantity) > 0;
-    return available ? 'tersedia' : 'tidak-tersedia';
+    return Number(ingredient.stockQuantity) > 0 ? 'tersedia' : 'habis';
 }
 
 function ingredientsPage() {
@@ -473,12 +471,60 @@ function ingredientsPage() {
         const badge = status === 'tersedia' ? 'text-bg-success' : 'text-bg-danger';
         return `<tr data-ingredient-name="${batchHtml(ingredient.name.toLowerCase())}" data-ingredient-status="${status}">
       <td>${index + 1}</td><td>${batchHtml(ingredient.name)}</td>
-      <td><span class="badge ${badge}">${status === 'tersedia' ? 'Tersedia' : 'Tidak tersedia'}</span></td>
-      <td><button class="btn btn-sm btn-outline-primary" onclick="ingredientForm(${ingredient.id})">Edit</button> <button class="btn btn-sm btn-outline-danger" onclick="deleteIngredient(${ingredient.id})">Hapus</button></td></tr>`;
+      <td>${Number(ingredient.stockQuantity).toLocaleString('id-ID')} ${batchHtml(ingredient.unit)}</td>
+      <td><span class="badge ${badge}">${status === 'tersedia' ? 'Tersedia' : 'Habis'}</span></td>
+      <td><button class="btn btn-sm btn-outline-primary" onclick="ingredientForm(${ingredient.id})">Edit</button></td></tr>`;
     });
-    return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><h4 class="mb-1">Bahan Baku</h4><p class="text-muted mb-0">Kelola nama bahan baku dan ketersediaannya.</p></div><button class="btn btn-maroon btn-sm" onclick="ingredientForm()"><i class="bi bi-plus-lg me-1"></i>Tambah bahan</button></div>
-    <div class="d-flex flex-wrap gap-2 mt-3"><select id="ingredientStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterIngredients()"><option value="">Semua ketersediaan</option><option value="tersedia">Tersedia</option><option value="tidak-tersedia">Tidak tersedia</option></select></div>
-    <div id="ingredientTable">${rows.length ? tbl(['No.', 'Nama bahan', 'Status', 'Aksi'], rows) : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada bahan baku. Tambahkan bahan pertama untuk mulai mencatat stok.</div>'}</div>`;
+    const closedBatches = batches.filter(batch => batch.status === 'ditutup');
+    const closedBatchRows = closedBatches.map((batch, index) => {
+        const hasReport = batchIngredientConsumption.some(item => item.batchId === batch.id);
+        const reportActions = hasReport
+            ? `<a class="btn btn-sm btn-success" href="#/admin/bahan/${batch.id}" title="Lihat detail laporan bahan">Detail</a>`
+            : `<button class="btn btn-sm btn-maroon" onclick="batchIngredientReport(${batch.id})">Buat laporan</button>`;
+        return `<tr><td>${index + 1}</td><td>${batchHtml(batch.nama)}</td><td>${reportActions}</td></tr>`;
+    });
+    return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><h4 class="mb-1">Bahan Baku</h4><p class="text-muted mb-0">Kelola nama, stok, dan laporan pemakaian bahan per batch.</p></div><button class="btn btn-maroon btn-sm" onclick="ingredientForm()"><i class="bi bi-plus-lg me-1"></i>Tambah bahan</button></div>
+    <div class="d-flex flex-wrap gap-2 mt-3"><select id="ingredientStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterIngredients()"><option value="">Semua ketersediaan</option><option value="tersedia">Tersedia</option><option value="habis">Habis</option></select></div>
+    <div id="ingredientTable">${rows.length ? tbl(['No.', 'Nama bahan', 'Stok', 'Status', 'Aksi'], rows) : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada data bahan baku.</div>'}</div>
+    <section class="mt-4"><h5>Laporan bahan baku per batch tertutup</h5>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup untuk dilaporkan.</div>'}</section>`;
+}
+
+function batchIngredientReportDetail(batchId) {
+    const batch = batches.find(item => item.id === Number(batchId));
+    const reportItems = batchIngredientConsumption.filter(item => item.batchId === Number(batchId));
+    const backLink = '<a href="#/admin/bahan" class="btn btn-outline-secondary btn-sm mt-2"><i class="bi bi-arrow-left me-1"></i>Kembali ke Bahan Baku</a>';
+    if (!batch) {
+        return `<div class="box3d p-3 text-muted">Batch PO tidak ditemukan.</div>${backLink}`;
+    }
+    if (!reportItems.length) {
+        return `<div class="box3d p-3 text-muted">Laporan bahan baku untuk batch ini belum tersedia.</div>${backLink}`;
+    }
+    const details = reportItems.map((item, index) => {
+            const ingredient = ingredients.find(value => value.id === item.ingredientId);
+            const currentStock = Number(ingredient?.stockQuantity || 0);
+            const quantity = Number(item.quantity ?? item.quantityGrams ?? 0);
+            const stockBefore = Number(item.stockBefore ?? item.stockBeforeGrams ?? currentStock + quantity);
+            const stockFinal = Number(item.stockFinal ?? item.stockFinalGrams ?? currentStock);
+            return {
+                nomor: index + 1,
+                nama: ingredient?.name || 'Bahan tidak ditemukan',
+                stokAwal: stockBefore,
+                stokAkhir: stockFinal,
+                terpakai: quantity,
+                unit: BAHAN_UNITS.includes(item.unit) ? item.unit : 'gram',
+            };
+        });
+    const rows = details.map(
+        item =>
+            `<tr><td>${item.nomor}</td><td>${batchHtml(item.nama)}</td><td>${item.stokAwal.toLocaleString('id-ID')} ${item.unit}</td><td>${item.stokAkhir.toLocaleString('id-ID')} ${item.unit}</td><td>${item.terpakai.toLocaleString('id-ID')} ${item.unit}</td></tr>`,
+    );
+    return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+      <div><h4 class="mb-1">Detail Laporan Bahan Baku</h4><p class="text-muted mb-0">Batch PO: ${batchHtml(batch.nama)} · ${batchHtml(batch.mulai || '-')} – ${batchHtml(batch.selesai || '-')}</p></div>
+      <button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button>
+    </div>
+    <p class="text-muted small">Pilih Simpan sebagai PDF pada dialog cetak untuk mengunduh salinan digital.</p>
+    ${tbl(['No.', 'Nama bahan', 'Stok awal', 'Stok akhir', 'Stok terpakai'], rows)}
+    ${backLink}`;
 }
 
 // ============================================================
