@@ -43,7 +43,7 @@ try {
         $baseUsername = substr(preg_replace('/[^a-z0-9._-]/i', '', strstr($email, '@', true)) ?: 'pelanggan', 0, 40);
         $username = $baseUsername;
         $suffix = 1;
-        $usernameCheck = db()->prepare('SELECT 1 FROM pelanggan WHERE username = ?');
+        $usernameCheck = db()->prepare('SELECT 1 FROM pengguna WHERE role = \'customer\' AND username = ?');
         while (true) {
             $usernameCheck->execute([$username]);
             if (!$usernameCheck->fetchColumn()) {
@@ -53,8 +53,8 @@ try {
         }
 
         $stmt = db()->prepare(
-            'INSERT INTO pelanggan (username, email, password, nama, no_telp)
-       VALUES (?, ?, ?, ?, ?) RETURNING id_pelanggan',
+            'INSERT INTO pengguna (username, email, password, nama, no_telp, role)
+       VALUES (?, ?, ?, ?, ?, \'customer\') RETURNING id_pengguna',
         );
         try {
             $stmt->execute([$username, $email, password_hash($password, PASSWORD_DEFAULT), $name, $phone]);
@@ -80,19 +80,26 @@ try {
             record_login_attempt($identifier, false);
             json_response(['error' => 'Email atau password salah.'], 401);
         }
-        $stmt = db()->prepare('SELECT id_pelanggan AS id, password FROM pelanggan WHERE lower(email) = lower(?)');
+        $stmt = db()->prepare(
+            'SELECT id_pengguna AS id, password FROM pengguna
+       WHERE role = \'customer\' AND lower(email) = lower(?)',
+        );
         $stmt->execute([$identifier]);
         $account = $stmt->fetch();
         $role = 'customer';
         if (!$account) {
-            $stmt = db()->prepare('SELECT id_admin AS id, password FROM admin WHERE username = ?');
+            $stmt = db()->prepare(
+                'SELECT id_pengguna AS id, password FROM pengguna
+         WHERE role = \'admin\' AND username = ?',
+            );
             $stmt->execute([$identifier]);
             $account = $stmt->fetch();
             $role = 'admin';
         }
         if (!$account) {
             $stmt = db()->prepare(
-                'SELECT id_pelanggan AS id, password FROM pelanggan WHERE lower(username) = lower(?)',
+                'SELECT id_pengguna AS id, password FROM pengguna
+         WHERE role = \'customer\' AND lower(username) = lower(?)',
             );
             $stmt->execute([$identifier]);
             $account = $stmt->fetch();
@@ -104,11 +111,9 @@ try {
             json_response(['error' => 'Email atau password salah.'], 401);
         }
         if (password_needs_rehash($account['password'], PASSWORD_DEFAULT)) {
-            $table = $role === 'admin' ? 'admin' : 'pelanggan';
-            $idColumn = $role === 'admin' ? 'id_admin' : 'id_pelanggan';
             db()
-                ->prepare("UPDATE $table SET password = ? WHERE $idColumn = ?")
-                ->execute([password_hash($password, PASSWORD_DEFAULT), $account['id']]);
+                ->prepare('UPDATE pengguna SET password = ? WHERE id_pengguna = ? AND role = ?')
+                ->execute([password_hash($password, PASSWORD_DEFAULT), $account['id'], $role]);
         }
         session_regenerate_id(true);
         $_SESSION['csrf'] = bin2hex(random_bytes(32));

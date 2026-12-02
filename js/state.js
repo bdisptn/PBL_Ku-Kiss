@@ -194,6 +194,7 @@ async function loadAdminData() {
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
     outs = data.expenses.map(value => ({
         id: Number(value.id),
+        batchId: Number(value.batch_id),
         bulan: value.expense_date.slice(0, 7),
         tanggal: value.expense_date,
         ingredientId: Number(value.ingredient_id || 0),

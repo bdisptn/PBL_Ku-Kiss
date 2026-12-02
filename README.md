@@ -18,7 +18,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Pelanggan dapat mendaftar/login, melihat katalog, berbelanja, mengunggah bukti pembayaran, serta melihat riwayat dan progres pesanan.
 - Admin dapat mengelola produk, batch PO, dan pesanan; melihat ringkasan pemasukan, pembayaran yang menunggu verifikasi, serta pengeluaran bulan ini; melihat laporan pemasukan/pengeluaran bulanan; dan melihat pemasukan lunas pada daftar Batch PO.
 - Dashboard admin menyediakan notifikasi pesanan masuk, pembatalan, dan kritik/saran; daftar pesanan, alasan penolakan pembayaran, bukti foto sebelum/sesudah pengiriman, halaman feedback beserta lampiran, pengelolaan bahan baku, dan laporan. Bahan baku serta catatan pengeluaran tersimpan di database; pengeluaran menyimpan relasi bahan baku dan snapshot namanya.
-- Data akun, katalog, pesanan, feedback, lampiran privat, bahan baku, pengeluaran, serta status baca notifikasi tersimpan melalui API PHP ke database. Notifikasi in-app dibatasi pada aplikasi (tanpa Web Push/WhatsApp); keranjang dan draf feedback tetap disimpan di browser.
+- Data akun admin dan pelanggan tersimpan di tabel `pengguna` dengan role, bersama katalog, pesanan, feedback, lampiran privat, bahan baku, pengeluaran, serta status baca notifikasi melalui API PHP. Detail pesanan menyimpan snapshot nama dan harga produk saat checkout agar riwayat tidak berubah ketika katalog diperbarui. Notifikasi in-app dibatasi pada aplikasi (tanpa Web Push/WhatsApp); keranjang dan draf feedback tetap disimpan di browser.
 - Pemasukan Batch PO dihitung dari relasi batch pada pesanan, bukan perkiraan tanggal. Status bahan baku menandai ketersediaan dan tidak mengubah jumlah stok otomatis saat pengeluaran dibuat.
 - Ongkir pengantaran ditentukan berdasarkan wilayah yang dipilih, dengan tarif tersimpan di tabel `wilayah_ongkir`; backend memakai tarif database saat menghitung total pesanan.
 
@@ -30,7 +30,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Alasan penolakan pembayaran disimpan pada pesanan dan dikirim sebagai `payment_reason` pada respons API.
 - Alasan pembatalan pelanggan wajib dipilih atau ditulis, disimpan pada pesanan, dan ditampilkan kepada admin serta pelanggan.
 - Jika pesanan lunas dibatalkan, refund otomatis masuk status menunggu. Pelanggan dapat melihat status dan jumlah refund pada detail/riwayat pesanan; admin menandai refund selesai hanya setelah pengembalian dana manual benar-benar dilakukan. Refund selesai tidak lagi dihitung sebagai pemasukan.
-- Jalankan ulang `database/schema.sql` setelah pembaruan untuk menambahkan tabel bahan baku/notifikasi, relasi bahan pada pengeluaran, serta kolom/indeks yang diperlukan pada database yang sudah ada.
+- Untuk database lama, buat backup terlebih dahulu lalu jalankan `database/schema.sql`. Skema akan mendeteksi tabel akun lama, memindahkan akun admin/pelanggan ke tabel `pengguna`, memetakan ulang relasi tanpa menghapus pesanan, dan menambahkan snapshot nama/harga pada detail pesanan. Pelanggan perlu login kembali setelah migrasi. Untuk detail lama, nama diisi dari katalog saat skema dijalankan dan harga diambil dari subtotal/jumlah karena snapshot nama sebelumnya belum tersedia. Database baru juga cukup dibuat dari `database/schema.sql`.
 - Untuk menambahkan tabel tarif ongkir dan mengisi tarif awal, jalankan `database/schema.sql` lalu `database/seed.sql`. Perubahan nominal selanjutnya dapat dilakukan pada tabel `wilayah_ongkir`.
 
 ## Persyaratan
@@ -39,7 +39,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Koneksi internet untuk Bootstrap, Bootstrap Icons, Google Fonts, dan Chart.js CDN.
 
 ## Skema database
-Backend menggunakan skema PostgreSQL KU-KISS: `admin`, `pelanggan`, `kategori`, `produk`, `batch_po`, `wilayah_ongkir`, `pesanan`, `detail_pesanan`, `feedback`, `bahan_baku`, `pengeluaran`, `notifikasi_aplikasi`, `login_percobaan`, dan `notifikasi`. `database/schema.sql` membuat tabel yang belum ada, memperbarui batasan status pembayaran/pesanan, serta menghapus kolom stok produk yang sudah tidak digunakan. `login_percobaan` mencatat identifier, alamat IP, waktu, dan hasil setiap percobaan login; password tidak disimpan di tabel tersebut.
+Backend menggunakan skema PostgreSQL KU-KISS: `pengguna` (role `admin` atau `customer`), `kategori`, `produk`, `batch_po`, `wilayah_ongkir`, `pesanan`, `detail_pesanan`, `feedback`, `bahan_baku`, `pengeluaran`, `notifikasi_aplikasi`, `login_percobaan`, dan `notifikasi`. `database/schema.sql` membuat tabel yang belum ada, memperbarui batasan status pembayaran/pesanan, serta menghapus kolom stok produk yang sudah tidak digunakan. `login_percobaan` mencatat identifier, alamat IP, waktu, dan hasil setiap percobaan login; password tidak disimpan di tabel tersebut.
 
 ### Setup lokal melalui pgAdmin (Windows)
 Jalankan pgAdmin dan hubungkan ke server PostgreSQL lokal. Buka **Query Tool** pada database `postgres`, jalankan perintah pertama, lalu jalankan perintah kedua secara terpisah. Ganti password contoh dengan password kuat dan simpan karena akan dipakai di konfigurasi aplikasi:
@@ -62,10 +62,10 @@ Di pgAdmin, klik kanan database `Ku_Kiss` → **Query Tool**, lalu buka dan jala
 Checkout hanya tersedia jika ada batch dengan status `dibuka` yang tanggal bukanya dan tanggal tutupnya mencakup hari ini. Admin dapat membuka menu **Batch PO** di halaman admin, pilih **Buat & Buka Batch PO**, lalu isi nama batch dan tanggalnya. Batch yang jadwalnya bertabrakan dengan batch lain yang masih dibuka akan ditolak. Tombol **Tutup Batch** menghentikan pesanan baru untuk batch tersebut; pesanan yang sudah masuk tetap tersimpan. Jika perlu, batch juga dapat dibuat langsung melalui pgAdmin dengan menyesuaikan username admin:
    ```sql
    INSERT INTO batch_po (id_admin, nama_batch, tanggal_buka, tanggal_tutup, status_batch)
-   SELECT id_admin, 'PO Website ' || to_char(CURRENT_DATE, 'YYYY-MM-DD'),
+   SELECT id_pengguna, 'PO Website ' || to_char(CURRENT_DATE, 'YYYY-MM-DD'),
           CURRENT_DATE, CURRENT_DATE + 30, 'dibuka'
-   FROM admin
-   WHERE username = 'admin';
+   FROM pengguna
+   WHERE role = 'admin' AND username = 'admin';
    ```
 Login admin menggunakan username; pelanggan menggunakan email.
 

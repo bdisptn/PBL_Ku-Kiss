@@ -7,7 +7,7 @@ function update_profile(array $user): never
     $name = valid_text($data['name'] ?? '', 'Nama', 100);
     if ($user['role'] === 'admin') {
         db()
-            ->prepare('UPDATE admin SET nama = ? WHERE id_admin = ?')
+            ->prepare('UPDATE pengguna SET nama = ? WHERE id_pengguna = ? AND role = \'admin\'')
             ->execute([$name, $user['id']]);
         $_SESSION['user'] = user_record((int) $user['id'], 'admin');
         json_response(['user' => $_SESSION['user'], 'message' => 'Profil berhasil disimpan.']);
@@ -18,7 +18,10 @@ function update_profile(array $user): never
     $nextPhoto = $photoPath ?? $existing['photo_path'];
     try {
         db()
-            ->prepare('UPDATE pelanggan SET nama = ?, no_telp = ?, foto = ? WHERE id_pelanggan = ?')
+            ->prepare(
+                'UPDATE pengguna SET nama = ?, no_telp = ?, foto = ?
+         WHERE id_pengguna = ? AND role = \'customer\'',
+            )
             ->execute([$name, $phone, $nextPhoto, $user['id']]);
     } catch (Throwable $error) {
         if ($photoPath) {
@@ -49,17 +52,15 @@ function change_password(array $user): never
     ) {
         json_response(['error' => 'Password baru harus terdiri dari 10 sampai 200 karakter.'], 422);
     }
-    $table = $user['role'] === 'admin' ? 'admin' : 'pelanggan';
-    $idColumn = $user['role'] === 'admin' ? 'id_admin' : 'id_pelanggan';
-    $stmt = db()->prepare("SELECT password FROM $table WHERE $idColumn = ?");
-    $stmt->execute([$user['id']]);
+    $stmt = db()->prepare('SELECT password FROM pengguna WHERE id_pengguna = ? AND role = ?');
+    $stmt->execute([$user['id'], $user['role']]);
     $hash = $stmt->fetchColumn();
     if (!$hash || !password_verify($current, $hash)) {
         json_response(['error' => 'Password saat ini tidak sesuai.'], 422);
     }
     db()
-        ->prepare("UPDATE $table SET password = ? WHERE $idColumn = ?")
-        ->execute([password_hash($next, PASSWORD_DEFAULT), $user['id']]);
+        ->prepare('UPDATE pengguna SET password = ? WHERE id_pengguna = ? AND role = ?')
+        ->execute([password_hash($next, PASSWORD_DEFAULT), $user['id'], $user['role']]);
     session_regenerate_id(true);
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
     json_response(['csrf' => $_SESSION['csrf'], 'message' => 'Password berhasil diperbarui.']);
@@ -74,7 +75,7 @@ function delete_profile_photo(array $user): never
     }
     $existing = user_record((int) $user['id'], 'customer');
     db()
-        ->prepare('UPDATE pelanggan SET foto = NULL WHERE id_pelanggan = ?')
+        ->prepare('UPDATE pengguna SET foto = NULL WHERE id_pengguna = ? AND role = \'customer\'')
         ->execute([$user['id']]);
     remove_public_upload($existing['photo_path']);
     $_SESSION['user'] = user_record((int) $user['id'], 'customer');

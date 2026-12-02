@@ -798,8 +798,14 @@ async function nextStatus(id) {
     }
 }
 
-// Grafik dashboard menampilkan keuntungan bulanan: pemasukan dikurangi pengeluaran.
+// Grafik dashboard menampilkan tren tahunan dan rincian per batch pada bulan terpilih.
 let chartDashboard = null;
+let dashboardChartMonth = '';
+
+function setDashboardChartMonth(month) {
+    dashboardChartMonth = month;
+    chart();
+}
 
 function chart() {
     const canvas = $('#ch');
@@ -811,27 +817,172 @@ function chart() {
         return;
     }
     if (chartDashboard) chartDashboard.destroy();
-    const year = Number(YM.slice(0, 4));
-    const values = BULAN.map((_, index) => {
-        const month = `${year}-${String(index + 1).padStart(2, '0')}`;
-        return incomeForMonth(month) - expensesForMonth(month);
-    });
-    chartDashboard = new Chart(canvas, {
-        type: 'line',
-        data: {
-            labels: BULAN,
-            datasets: [
-                {
-                    label: 'Keuntungan',
-                    data: values,
-                    borderColor: '#0a8f4e',
-                    backgroundColor: 'rgba(10,143,78,.15)',
-                    fill: true,
-                    tension: 0.4,
+    const monthSelector = $('#dashboardChartMonth');
+    if (monthSelector) {
+        monthSelector.value = dashboardChartMonth;
+        if (monthSelector.value !== dashboardChartMonth) dashboardChartMonth = monthSelector.value;
+    }
+    const selectedMonth = dashboardChartMonth;
+    const summary = $('#dashboardChartSummary');
+    const caption = $('#dashboardChartCaption');
+    const selectedMonthLabel = selectedMonth
+        ? `${BULAN[Number(selectedMonth.slice(5, 7)) - 1]} ${selectedMonth.slice(0, 4)}`
+        : '';
+    const compactRupiah = value => {
+        const amount = Number(value) || 0;
+        const absoluteAmount = Math.abs(amount);
+        const format = number => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(number);
+        if (absoluteAmount >= 1_000_000_000) return `Rp ${format(amount / 1_000_000_000)} M`;
+        if (absoluteAmount >= 1_000_000) return `Rp ${format(amount / 1_000_000)} jt`;
+        if (absoluteAmount >= 1_000) return `Rp ${format(amount / 1_000)} rb`;
+        return `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(amount)}`;
+    };
+    let type = 'line';
+    let labels;
+    let datasets;
+    if (selectedMonth) {
+        const monthBatches = batches
+            .filter(batch => batch.mulai.slice(0, 7) === selectedMonth)
+            .sort((a, b) => a.mulai.localeCompare(b.mulai) || a.id - b.id);
+        const incomeByBatch = monthBatches.map(batch => paidOrderIncome(batchOrders(batch)));
+        const expensesByBatch = monthBatches.map(batch =>
+            outs
+                .filter(expense => expense.batchId === batch.id)
+                .reduce((total, expense) => total + expense.jumlah, 0),
+        );
+        const profitByBatch = incomeByBatch.map((income, index) => income - expensesByBatch[index]);
+        const incomeTotal = incomeByBatch.reduce((total, value) => total + value, 0);
+        const expensesTotal = expensesByBatch.reduce((total, value) => total + value, 0);
+        const profitTotal = incomeTotal - expensesTotal;
+        labels = monthBatches.map(batch => batch.nama);
+        if (summary) {
+            summary.hidden = false;
+            $('#dashboardChartIncome').textContent = rp(incomeTotal);
+            $('#dashboardChartExpenses').textContent = rp(expensesTotal);
+            $('#dashboardChartProfit').textContent = rp(profitTotal);
+            $('#dashboardChartProfit').classList.toggle('text-danger', profitTotal < 0);
+        }
+        if (caption) {
+            caption.textContent = monthBatches.length
+                ? `Pemasukan, pengeluaran, dan laba/rugi per batch yang dibuka pada ${selectedMonthLabel}.`
+                : `Tidak ada batch yang dibuka pada ${selectedMonthLabel}.`;
+        }
+        datasets = [
+            {
+                label: 'Pemasukan',
+                data: incomeByBatch,
+                borderColor: '#00a884',
+                pointBackgroundColor: '#00a884',
+                pointRadius: incomeByBatch.map(value => (value === 0 ? 0 : 3)),
+                pointHoverRadius: 6,
+                pointHitRadius: 8,
+                borderWidth: 2,
+                fill: false,
+                tension: 0.4,
+            },
+            {
+                label: 'Pengeluaran',
+                data: expensesByBatch,
+                borderColor: '#e15b64',
+                pointBackgroundColor: '#e15b64',
+                pointRadius: expensesByBatch.map(value => (value === 0 ? 0 : 3)),
+                pointHoverRadius: 6,
+                pointHitRadius: 8,
+                borderWidth: 2,
+                fill: false,
+                tension: 0.4,
+            },
+            {
+                label: 'Laba/rugi',
+                data: profitByBatch,
+                borderColor: '#6b2a2c',
+                segment: {
+                    borderColor: context => (context.p1.parsed.y < 0 ? '#dc3545' : '#6b2a2c'),
                 },
-            ],
+                pointBackgroundColor: profitByBatch.map(value => (value < 0 ? '#dc3545' : '#6b2a2c')),
+                pointRadius: profitByBatch.map(value => (value === 0 ? 0 : 4)),
+                pointHoverRadius: 6,
+                pointHitRadius: 8,
+                borderWidth: 3,
+                backgroundColor: 'rgba(107,42,44,.08)',
+                fill: true,
+                tension: 0.4,
+            },
+        ];
+    } else {
+        if (summary) summary.hidden = true;
+        if (caption) caption.textContent = 'Laba/rugi bersih per bulan pada tahun berjalan.';
+        const year = Number(YM.slice(0, 4));
+        const values = BULAN.map((_, index) => {
+            const month = `${year}-${String(index + 1).padStart(2, '0')}`;
+            return incomeForMonth(month) - expensesForMonth(month);
+        });
+        labels = BULAN;
+        datasets = [
+            {
+                label: 'Keuntungan / Kerugian',
+                data: values,
+                borderColor: '#198754',
+                segment: {
+                    borderColor: context => (context.p1.parsed.y < 0 ? '#dc3545' : '#198754'),
+                },
+                backgroundColor: 'rgba(25,135,84,.10)',
+                pointBackgroundColor: values.map(value => (value < 0 ? '#dc3545' : '#198754')),
+                pointRadius: 4,
+                pointHoverRadius: 7,
+                borderWidth: 3,
+                fill: true,
+                tension: 0.4,
+            },
+        ];
+    }
+
+    chartDashboard = new Chart(canvas, {
+        type,
+        data: { labels, datasets },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: selectedMonth ? 'index' : 'nearest', intersect: false },
+            plugins: {
+                legend: {
+                    display: Boolean(selectedMonth),
+                    position: 'bottom',
+                    labels: { boxWidth: 12, boxHeight: 12, padding: 16 },
+                },
+                tooltip: {
+                    backgroundColor: '#342a2a',
+                    titleColor: '#fff',
+                    bodyColor: '#fff',
+                    padding: 12,
+                    callbacks: {
+                        title: context =>
+                            selectedMonth ? `Batch: ${context[0].label}` : context[0].label,
+                        label: context => `${context.dataset.label}: ${rp(context.parsed.y)}`,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: { autoSkip: true, maxTicksLimit: selectedMonth ? 8 : 12, padding: 8 },
+                    title: { display: Boolean(selectedMonth), text: 'Batch PO' },
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        autoSkip: false,
+                        stepSize: 30000,
+                        callback: value => compactRupiah(value),
+                    },
+                    grid: { color: 'rgba(52,42,42,.08)' },
+                },
+            },
         },
-        options: { plugins: { legend: { display: false } } },
+    });
+    const activeChart = chartDashboard;
+    requestAnimationFrame(() => {
+        if (chartDashboard === activeChart) activeChart.resize();
     });
 }
 
