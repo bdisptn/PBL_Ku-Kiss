@@ -82,6 +82,11 @@ let cart = load('cart', []),
     adminDataLoaded = false,
     ordersLoaded = false;
 let ingredients = [];
+const BAHAN_UNITS = ['gram', 'pcs', 'ml'];
+// TODO: ganti stok, satuan, dan rekap pemakaian lokal ini dengan endpoint asli.
+let mockIngredientStocks = load('mockIngredientStocks', {}),
+    mockIngredientUnits = load('mockIngredientUnits', {}),
+    batchIngredientConsumption = load('mockBatchIngredientConsumption', []);
 let adminNotificationItems = [];
 let adminFeedbackItems = [];
 let q = '',
@@ -200,11 +205,27 @@ async function loadAdminData() {
         keterangan: value.description,
         jumlah: Number(value.amount),
     }));
-    ingredients = data.ingredients.map(value => ({
-        id: Number(value.id),
-        name: value.name,
-        available: Boolean(value.available),
-    }));
+    ingredients = data.ingredients.map(value => {
+        const id = Number(value.id);
+        const unit = BAHAN_UNITS.includes(value.unit)
+            ? value.unit
+            : BAHAN_UNITS.includes(mockIngredientUnits[id])
+              ? mockIngredientUnits[id]
+              : 'gram';
+        const apiStock = value.stock_quantity ?? (unit === 'gram' ? value.stock_grams : undefined);
+        const stockQuantity = Number(apiStock ?? mockIngredientStocks[id] ?? (value.available ? 1000 : 0));
+        mockIngredientStocks[id] = stockQuantity;
+        mockIngredientUnits[id] = unit;
+        return {
+            id,
+            name: value.name,
+            stockQuantity,
+            unit,
+            available: stockQuantity > 0,
+        };
+    });
+    save('mockIngredientStocks', mockIngredientStocks);
+    save('mockIngredientUnits', mockIngredientUnits);
     batches = data.batches.map(value => ({
         id: Number(value.id),
         nama: value.name,
