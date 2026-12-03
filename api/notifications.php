@@ -3,14 +3,26 @@
 function notification_list(array $user): array
 {
     $recipientColumn = $user['role'] === 'admin' ? 'id_admin' : 'id_pelanggan';
+    $evidenceNotificationFilter =
+        $user['role'] === 'customer'
+            ? " AND (n.jenis_notifikasi <> 'order_evidence_uploaded' OR NOT EXISTS (
+                SELECT 1 FROM notifikasi_aplikasi newer
+                WHERE newer.id_pelanggan = n.id_pelanggan
+                  AND newer.id_pesanan = n.id_pesanan
+                  AND newer.jenis_notifikasi = n.jenis_notifikasi
+                  AND newer.id_notifikasi > n.id_notifikasi
+            ))"
+            : '';
     $stmt = db()->prepare(
-        'SELECT id_notifikasi AS id, jenis_notifikasi AS type, judul AS title,
-            isi_pesan AS message, id_pesanan AS order_id, id_feedback AS feedback_id,
-            dibuat_pada AS created_at, dibaca_pada AS read_at
-     FROM notifikasi_aplikasi WHERE ' .
+        'SELECT n.id_notifikasi AS id, n.jenis_notifikasi AS type, n.judul AS title,
+            n.isi_pesan AS message, n.id_pesanan AS order_id, n.id_feedback AS feedback_id,
+            n.dibuat_pada AS created_at, n.dibaca_pada AS read_at
+     FROM notifikasi_aplikasi n WHERE n.' .
             $recipientColumn .
             ' = ?
-     ORDER BY dibuat_pada DESC, id_notifikasi DESC LIMIT 100',
+     ' .
+            $evidenceNotificationFilter .
+            ' ORDER BY n.dibuat_pada DESC, n.id_notifikasi DESC LIMIT 100',
     );
     $stmt->execute([$user['id']]);
     $items = $stmt->fetchAll();

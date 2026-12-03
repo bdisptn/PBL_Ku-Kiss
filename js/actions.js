@@ -106,17 +106,33 @@ const CUSTOMER_FEEDBACK_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 const CUSTOMER_FEEDBACK_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime'];
 
+function customerFeedbackFileError(file) {
+    if (!file) return '';
+    const isImage = CUSTOMER_FEEDBACK_IMAGE_TYPES.includes(file.type);
+    const isVideo = CUSTOMER_FEEDBACK_VIDEO_TYPES.includes(file.type);
+    const maxSize = isVideo ? 2 * 1024 * 1024 : 1024 * 1024;
+    return (!isImage && !isVideo) || file.size <= 0 || file.size > maxSize
+        ? 'Pilih foto JPG/PNG/WebP (maks. 1 MB) atau video MP4/WebM/MOV (maks. 2 MB).'
+        : '';
+}
+
+function toggleCustomerFeedbackDamage(event) {
+    const checkbox = event.target;
+    const mediaInput = checkbox.form.querySelector('input[type="file"]');
+    mediaInput.required = checkbox.checked;
+    checkbox.form.querySelector('[data-damage-required]').hidden = !checkbox.checked;
+}
+
 function previewCustomerFeedbackMedia(event) {
     const input = event.target;
     const file = input.files[0];
     if (!file) return;
-    const isImage = CUSTOMER_FEEDBACK_IMAGE_TYPES.includes(file.type);
-    const isVideo = CUSTOMER_FEEDBACK_VIDEO_TYPES.includes(file.type);
-    const maxSize = isVideo ? 2 * 1024 * 1024 : 1024 * 1024;
-    if ((!isImage && !isVideo) || file.size > maxSize) {
+    const fileError = customerFeedbackFileError(file);
+    if (fileError) {
         input.value = '';
-        return flash('Pilih foto JPG/PNG/WebP (maks. 1 MB) atau video MP4/WebM/MOV (maks. 2 MB).');
+        return flash(fileError);
     }
+    const isVideo = CUSTOMER_FEEDBACK_VIDEO_TYPES.includes(file.type);
     const reader = new FileReader();
     reader.onload = () => {
         if (isVideo) {
@@ -149,22 +165,21 @@ async function saveCustomerFeedback(event, orderId) {
     if (!comment) return flash('Tulis komentar terlebih dahulu.');
     const button = form.querySelector('[type="submit"]');
     const mediaInput = form.querySelector('input[type="file"]');
+    const damageReport = form.querySelector('input[type="checkbox"]').checked;
     if (button) button.disabled = true;
     try {
         const file = mediaInput.files[0];
-        if (file) {
-            const isImage = CUSTOMER_FEEDBACK_IMAGE_TYPES.includes(file.type);
-            const isVideo = CUSTOMER_FEEDBACK_VIDEO_TYPES.includes(file.type);
-            const maxSize = isVideo ? 2 * 1024 * 1024 : 1024 * 1024;
-            if ((!isImage && !isVideo) || file.size > maxSize) {
-                return flash('Pilih foto JPG/PNG/WebP (maks. 1 MB) atau video MP4/WebM/MOV (maks. 2 MB).');
-            }
-        }
+        if (damageReport && !file) return flash('Lampirkan foto atau video sebagai bukti kerusakan.');
+        const fileError = customerFeedbackFileError(file);
+        if (fileError) return flash(fileError);
         const body = new FormData();
         body.set('order_id', orderId);
         body.set('message', comment);
+        body.set('damage_report', damageReport ? '1' : '0');
         if (file) body.set('attachment', file);
         const result = await api('feedback-create', { method: 'POST', body });
+        const order = orders.find(item => String(item.id) === String(orderId));
+        if (order) order.has_feedback = true;
         delete customerFeedbackDrafts[orderId];
         let draftCleanupFailed = false;
         try {
@@ -174,6 +189,8 @@ async function saveCustomerFeedback(event, orderId) {
         }
         form.reset();
         form.querySelector('textarea').value = '';
+        mediaInput.required = false;
+        form.querySelector('[data-damage-required]').hidden = true;
         form.querySelectorAll('.customer-feedback-preview').forEach(preview => {
             preview.hidden = true;
             preview.removeAttribute('src');
@@ -184,6 +201,7 @@ async function saveCustomerFeedback(event, orderId) {
                 ? 'Feedback terkirim, tetapi draf lama di browser tidak dapat dibersihkan.'
                 : result.message || 'Feedback berhasil dikirim ke admin.',
         );
+        if (order) await render();
     } catch (error) {
         flash(error.message);
     } finally {
@@ -198,14 +216,35 @@ async function saveFeedback(event) {
     const orderId = $('#feedbackOrder').value;
     if (!message) return flash('Tulis kritik, saran, atau masukan terlebih dahulu.');
     const button = form.querySelector('[type="submit"]');
+    const mediaInput = form.querySelector('input[type="file"]');
+    const damageReport = form.querySelector('input[type="checkbox"]').checked;
     button.disabled = true;
     try {
+        const file = mediaInput.files[0];
+        if (damageReport && !file) return flash('Lampirkan foto atau video sebagai bukti kerusakan.');
+        const fileError = customerFeedbackFileError(file);
+        if (fileError) return flash(fileError);
+        const body = new FormData();
+        body.set('message', message);
+        body.set('order_id', orderId);
+        body.set('damage_report', damageReport ? '1' : '0');
+        if (file) body.set('attachment', file);
         const result = await api('feedback-create', {
             method: 'POST',
-            body: { message, order_id: orderId || null },
+            body,
         });
+        const order = orderId ? orders.find(item => String(item.id) === String(orderId)) : null;
+        if (order) order.has_feedback = true;
         form.reset();
+        mediaInput.required = false;
+        form.querySelector('[data-damage-required]').hidden = true;
+        form.querySelectorAll('.customer-feedback-preview').forEach(preview => {
+            preview.hidden = true;
+            preview.removeAttribute('src');
+            if (preview.tagName === 'VIDEO') preview.load();
+        });
         flash(result.message || 'Feedback berhasil dikirim ke admin.');
+        if (order) await render();
     } catch (error) {
         flash(error.message);
     } finally {
@@ -284,6 +323,11 @@ async function doLogin(event) {
 
 async function doRegister(event) {
     event.preventDefault();
+    const recoveryPin = val('regRecoveryPin');
+    if (recoveryPin !== val('regRecoveryPinConfirm')) {
+        flash('Konfirmasi PIN pemulihan tidak cocok.');
+        return;
+    }
     const button = event.currentTarget.querySelector('[type=submit]');
     button.disabled = true;
     try {
@@ -294,6 +338,7 @@ async function doRegister(event) {
                 email: val('regEmail'),
                 password: val('regPw'),
                 phone: val('regPhone'),
+                recovery_pin: recoveryPin,
             },
         });
         user = mapUser(result.user);
@@ -302,10 +347,39 @@ async function doRegister(event) {
         customerNotificationsLoaded = false;
         customerNotificationsRequest = null;
         ordersLoaded = false;
-        flash('Pendaftaran berhasil.');
+        flash(`Pendaftaran berhasil. Username Anda: ${user.username}`);
         location.hash = '#/';
     } catch (error) {
         flash(error.message);
+        button.disabled = false;
+    }
+}
+
+async function doPasswordRecovery(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('[type=submit]');
+    const pin = val('recoveryPin');
+    const password = val('recoveryPassword');
+    if (password !== val('recoveryPasswordConfirm')) {
+        flash('Konfirmasi password baru tidak cocok.');
+        return;
+    }
+    button.disabled = true;
+    try {
+        const result = await api('password-recover', {
+            method: 'POST',
+            body: {
+                username: val('recoveryUsername'),
+                recovery_pin: pin,
+                password,
+            },
+        });
+        flash(result.message);
+        location.hash = '#/login';
+    } catch (error) {
+        flash(error.message);
+    } finally {
         button.disabled = false;
     }
 }
@@ -337,18 +411,22 @@ function showQris() {
     );
 }
 
-// Profil pelanggan mencakup data kontak, foto, dan penggantian password.
-function editProfileField(field) {
-    const input = $('#profile' + field);
-    const value = $('#profile' + field + 'Value');
-    const button = document.querySelector(`.profile-edit-button[onclick="editProfileField('${field}')"]`);
-    if (!input) return;
-    input.hidden = false;
-    if (value) value.hidden = true;
-    if (button) button.hidden = true;
-    const saveButton = $('#profileSaveButton');
-    if (saveButton) saveButton.hidden = false;
-    input.focus();
+// Satu mode edit mengubah nama dan nomor telepon bersama-sama; email tetap hanya-baca.
+function editProfile() {
+    for (const field of ['Nama', 'Telepon']) {
+        const input = $('#profile' + field);
+        const value = $('#profile' + field + 'Value');
+        if (input) input.hidden = false;
+        if (value) value.hidden = true;
+    }
+    $('#profileEditButton').hidden = true;
+    $('#profileCancelButton').hidden = false;
+    $('#profileSaveButton').hidden = false;
+    $('#profileNama').focus();
+}
+
+function cancelProfileEdit() {
+    render();
 }
 
 async function saveProfile(event) {
@@ -429,12 +507,29 @@ function changePasswordDialog() {
 // Pengelolaan data admin
 async function del(kind, id) {
     if (!confirm('Hapus data ini?')) return;
-    const actions = { products: 'product-delete', outs: 'expense-delete' };
+    const actions = { outs: 'expense-delete' };
     try {
         await api(actions[kind], { method: 'POST', body: { id } });
         adminDataLoaded = false;
         await loadAdminData();
         await render();
+    } catch (error) {
+        flash(error.message);
+    }
+}
+
+async function setProductAvailability(id, active) {
+    const action = active ? 'tampilkan' : 'sembunyikan';
+    if (!confirm(`Yakin ingin ${action} produk ini?`)) return;
+    try {
+        const result = await api('product-availability', {
+            method: 'POST',
+            body: { id, active },
+        });
+        adminDataLoaded = false;
+        await loadAdminData();
+        await render();
+        flash(result.message);
     } catch (error) {
         flash(error.message);
     }
@@ -558,15 +653,9 @@ async function closeBatch(id) {
 }
 
 // Pengeluaran
-// TODO: ganti jumlah dan satuan lokal ini dengan field endpoint expense-save.
-let mockExpenseStockWeights = load('mockExpenseStockWeights', {});
-
-const savedExpenseQuantity = record =>
-    Number(record && typeof record === 'object' ? record.quantity || 0 : record || 0);
-const savedExpenseUnit = (record, fallback = 'gram') => {
-    const unit = record && typeof record === 'object' ? record.unit : fallback;
-    return BAHAN_UNITS.includes(unit) ? unit : 'gram';
-};
+const savedExpenseQuantity = expense => Number(expense?.quantity || 0);
+const savedExpenseUnit = (expense, fallback = 'gram') =>
+    BAHAN_UNITS.includes(expense?.unit) ? expense.unit : fallback;
 
 function ingredientHasUnitHistory(ingredientId) {
     return (
@@ -580,7 +669,7 @@ function syncExpenseUnit(ingredientId) {
     if (!ingredient) return;
     const unitSelect = $('#expenseUnit');
     unitSelect.value = ingredient.unit;
-    unitSelect.disabled = Number(ingredient.stockQuantity) > 0 || ingredientHasUnitHistory(ingredient.id);
+    unitSelect.disabled = true;
     syncExpenseQuantityStep(unitSelect.value);
 }
 
@@ -602,9 +691,8 @@ function outForm(id) {
         return;
     }
     const selectedIngredient = expense ? ingredients.find(ingredient => ingredient.id === expense.ingredientId) : null;
-    const savedRecord = expense ? mockExpenseStockWeights[expense.id] : null;
-    const savedWeight = savedExpenseQuantity(savedRecord);
-    const selectedUnit = savedExpenseUnit(savedRecord, selectedIngredient?.unit || 'gram');
+    const savedWeight = savedExpenseQuantity(expense);
+    const selectedUnit = selectedIngredient?.unit || savedExpenseUnit(expense, 'gram');
     const ingredientOptions = ingredients
         .map(
             ingredient =>
@@ -614,15 +702,12 @@ function outForm(id) {
     const unitOptions = BAHAN_UNITS.map(
         unit => `<option value="${unit}" ${unit === selectedUnit ? 'selected' : ''}>${unit}</option>`,
     ).join('');
-    const unitLocked =
-        selectedIngredient &&
-        (Number(selectedIngredient.stockQuantity) > 0 || ingredientHasUnitHistory(selectedIngredient.id));
     modal(
         expense ? 'Edit Pengeluaran' : 'Tambah Pengeluaran',
         `${expense && !selectedIngredient ? '<div class="alert alert-warning py-2">Bahan dari catatan lama tidak ada di daftar bahan baku. Pilih bahan yang terdaftar untuk melanjutkan.</div>' : ''}
-    <label for="expenseIngredient" class="small mt-2">Bahan baku</label><select id="expenseIngredient" class="form-select" onchange="syncExpenseUnit(this.value)" required><option value="">Pilih bahan baku</option>${ingredientOptions}</select>
-    <div class="row g-2"><div class="col"><label for="expenseWeight" class="small mt-2">Jumlah bahan</label><input id="expenseWeight" type="number" min="0.01" step="${selectedUnit === 'pcs' ? '1' : '0.01'}" class="form-control" value="${savedWeight || ''}" required></div><div class="col-auto"><label for="expenseUnit" class="small mt-2">Satuan</label><select id="expenseUnit" class="form-select" onchange="syncExpenseQuantityStep(this.value)" ${unitLocked ? 'disabled' : ''}>${unitOptions}</select></div></div>
-    ${unitLocked ? '<small class="form-text text-muted">Satuan mengikuti bahan baku karena sudah memiliki stok atau riwayat.</small>' : ''}
+    <label for="expenseIngredient" class="small mt-2">Bahan baku</label><select id="expenseIngredient" class="form-select" onchange="syncExpenseUnit(this.value)" ${expense && selectedIngredient ? 'disabled' : ''} required><option value="">Pilih bahan baku</option>${ingredientOptions}</select>
+    <div class="row g-2"><div class="col"><label for="expenseWeight" class="small mt-2">Jumlah bahan</label><input id="expenseWeight" type="number" min="${selectedUnit === 'pcs' ? '1' : '0.01'}" step="${selectedUnit === 'pcs' ? '1' : '0.01'}" class="form-control" value="${savedWeight || ''}" required></div><div class="col-auto"><label for="expenseUnit" class="small mt-2">Satuan</label><select id="expenseUnit" class="form-select" onchange="syncExpenseQuantityStep(this.value)" disabled>${unitOptions}</select></div></div>
+    <small class="form-text text-muted">Satuan mengikuti bahan baku dan tidak dapat diubah dari catatan pengeluaran.</small>
     <label for="expensePrice" class="small mt-2">Harga (Rp)</label><input id="expensePrice" type="number" min="1" step="1" class="form-control" value="${expense?.jumlah || ''}" required>`,
         async () => {
             const ingredientId = Number(val('expenseIngredient'));
@@ -631,11 +716,9 @@ function outForm(id) {
             const priceValue = val('expensePrice').trim();
             const weight = Number(weightValue);
             const price = Number(priceValue);
-            const unit = val('expenseUnit');
-            const previousWeight = savedExpenseQuantity(savedRecord);
-            const previousUnit = savedExpenseUnit(savedRecord, selectedIngredient?.unit || 'gram');
-            const previousIngredientId = expense?.ingredientId;
-            const sameIngredient = !expense || previousIngredientId === ingredient?.id;
+            const unit = ingredient?.unit;
+            const previousWeight = savedExpenseQuantity(expense);
+            const sameIngredient = !expense || expense.ingredientId === ingredient?.id;
             if (
                 !ingredient ||
                 !weightValue ||
@@ -647,89 +730,49 @@ function outForm(id) {
                 flash('Pilih bahan, jumlah positif, dan satuan yang valid. Jumlah pcs harus bilangan bulat.');
                 return false;
             }
+            if (expense?.ingredientId > 0 && expense.ingredientId !== ingredient.id) {
+                flash('Bahan baku pada catatan pengeluaran tidak dapat diganti.');
+                return false;
+            }
+            if (expense?.unit && expense.unit !== unit) {
+                flash('Satuan catatan lama tidak sesuai dengan satuan bahan baku.');
+                return false;
+            }
             if (!priceValue || !Number.isInteger(price) || price <= 0) {
                 flash('Harga harus berupa angka positif dalam rupiah.');
                 return false;
             }
-            const previousIngredient = expense
-                ? ingredients.find(item => item.id === previousIngredientId)
-                : null;
-            if (expense && previousWeight > 0 && (!previousIngredient || previousUnit !== previousIngredient.unit)) {
-                flash('Satuan pengeluaran lama tidak cocok dengan satuan stok bahan. Periksa stok sebelum mengubah catatan ini.');
+            if (expense && price !== expense.jumlah && !confirm('Apakah Anda yakin ingin mengubah harga bahan baku ini?')) {
                 return false;
             }
-            const stockWithoutPrevious =
-                sameIngredient && expense ? Number(ingredient.stockQuantity) - previousWeight : Number(ingredient.stockQuantity);
-            if (stockWithoutPrevious < 0) {
+            const updatedStock =
+                Number(ingredient.stockQuantity) + weight - (sameIngredient ? previousWeight : 0);
+            if (updatedStock < 0) {
                 flash('Perubahan jumlah pengeluaran tidak boleh membuat stok menjadi negatif.');
                 return false;
             }
-            if (
-                unit !== ingredient.unit &&
-                (stockWithoutPrevious > 0 || ingredientHasUnitHistory(ingredient.id))
-            ) {
-                flash('Satuan bahan tidak dapat diubah karena sudah memiliki stok atau riwayat. Samakan dengan satuan pada Bahan Baku.');
-                return false;
-            }
-            if (
-                (!sameIngredient &&
-                    previousWeight > 0 &&
-                    previousIngredient &&
-                    Number(previousIngredient.stockQuantity) - previousWeight < 0)
-            ) {
-                flash('Perubahan jumlah pengeluaran tidak boleh membuat stok menjadi negatif.');
-                return false;
-            }
-            const date = new Date().toLocaleDateString('sv-SE');
-            const result = await api('expense-save', {
+            const date = expense?.tanggal || new Date().toLocaleDateString('sv-SE');
+            await api('expense-save', {
                 method: 'POST',
                 body: {
                     id: expense?.id || 0,
                     expense_date: date,
                     ingredient_id: ingredient.id,
+                    quantity: weight,
+                    unit,
                     amount: price,
                 },
             });
+            ingredient.stockQuantity = updatedStock;
+            ingredient.available = updatedStock > 0;
+            mockIngredientStocks[ingredient.id] = updatedStock;
+            save('mockIngredientStocks', mockIngredientStocks);
             adminDataLoaded = false;
             await loadAdminData();
-            const matchingExpense = outs.find(
-                item =>
-                    item.ingredientId === ingredient.id &&
-                    item.tanggal === date &&
-                    item.jumlah === price &&
-                    !Object.prototype.hasOwnProperty.call(mockExpenseStockWeights, item.id),
-            );
-            const expenseId = Number(expense?.id || result.expense_id || matchingExpense?.id);
-            if (!Number.isSafeInteger(expenseId) || expenseId < 1) {
-                throw new Error('Pengeluaran tersimpan, tetapi ID-nya tidak ditemukan untuk memperbarui stok bahan.');
+            if (!ingredients.some(item => item.id === ingredient.id)) {
+                throw new Error('Bahan baku tidak ditemukan setelah data dimuat ulang.');
             }
-            const savedIngredient = ingredients.find(item => item.id === ingredient.id);
-            if (!savedIngredient) throw new Error('Bahan baku tidak ditemukan saat memperbarui stok.');
-            if (expense && !sameIngredient && previousWeight > 0) {
-                const oldIngredient = ingredients.find(item => item.id === previousIngredientId);
-                if (oldIngredient) {
-                    oldIngredient.stockQuantity = Number(oldIngredient.stockQuantity) - previousWeight;
-                    oldIngredient.available = oldIngredient.stockQuantity > 0;
-                    mockIngredientStocks[oldIngredient.id] = oldIngredient.stockQuantity;
-                }
-            }
-            if (unit !== savedIngredient.unit) {
-                savedIngredient.unit = unit;
-                mockIngredientUnits[savedIngredient.id] = unit;
-            }
-            const recordedWeight = savedExpenseQuantity(mockExpenseStockWeights[expenseId]);
-            const updatedStock =
-                Number(savedIngredient.stockQuantity) + weight - (sameIngredient ? recordedWeight : 0);
-            if (updatedStock < 0) {
-                throw new Error('Stok berubah saat pengeluaran disimpan. Muat ulang data sebelum mencoba kembali.');
-            }
-            savedIngredient.stockQuantity = updatedStock;
-            savedIngredient.available = updatedStock > 0;
-            mockIngredientStocks[savedIngredient.id] = updatedStock;
-            mockExpenseStockWeights[expenseId] = { quantity: weight, unit };
-            save('mockIngredientStocks', mockIngredientStocks);
             save('mockIngredientUnits', mockIngredientUnits);
-            save('mockExpenseStockWeights', mockExpenseStockWeights);
         },
     );
 }
@@ -822,7 +865,7 @@ function uploadOrderEvidence(id, stage) {
         `<p>Pesanan #${id} · ${labels[stage]}</p>
      <label for="orderEvidenceFile" class="form-label small">Pilih foto bukti (JPG, PNG, WebP; maks. 1 MB)</label>
      <input id="orderEvidenceFile" type="file" class="form-control" accept="image/jpeg,image/png,image/webp">
-     <small class="form-text text-muted">Foto yang berhasil diunggah akan ditampilkan pada detail pesanan pelanggan.</small>`,
+     <small class="form-text text-muted">Pelanggan mendapat satu notifikasi saat bukti akhir diunggah. Dari detail pesanan, pelanggan dapat melihat foto dan memberi feedback.</small>`,
         async () => {
             const file = $('#orderEvidenceFile').files[0];
             if (!file) {
@@ -901,7 +944,12 @@ function ingredientForm(id) {
             }
             const result = await api('ingredient-save', {
                 method: 'POST',
-                body: { id: ingredient?.id || 0, name, available: Number(ingredient?.stockQuantity || 0) > 0 },
+                body: {
+                    id: ingredient?.id || 0,
+                    name,
+                    unit,
+                    available: Number(ingredient?.stockQuantity || 0) > 0,
+                },
             });
             adminDataLoaded = false;
             await loadAdminData();
@@ -1207,8 +1255,7 @@ function chart() {
                 y: {
                     beginAtZero: true,
                     ticks: {
-                        autoSkip: false,
-                        stepSize: 30000,
+                        maxTicksLimit: 7,
                         callback: value => compactRupiah(value),
                     },
                     grid: { color: 'rgba(52,42,42,.08)' },

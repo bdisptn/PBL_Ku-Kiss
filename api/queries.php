@@ -1,17 +1,25 @@
 <?php
-// Data baca katalog untuk produk dan formulir pelanggan/admin.
-function product_list(): array
+// Katalog pelanggan hanya menampilkan produk aktif; admin dapat melihat semuanya.
+function product_list(bool $includeInactive = false): array
 {
-    return db()
-        ->query(
-            'SELECT p.id_produk AS id, p.kode_produk AS code, p.nama_produk AS name,
+    $sql = 'SELECT p.id_produk AS id, p.kode_produk AS code, p.nama_produk AS name,
             p.deskripsi AS description, p.harga AS price,
             p.gambar AS image_path, c.id_kategori AS category_id,
-            c.nama_kategori AS category_name
+            c.nama_kategori AS category_name, p.aktif AS active
      FROM produk p LEFT JOIN kategori c ON c.id_kategori = p.id_kategori
-     ORDER BY p.id_produk',
-        )
-        ->fetchAll();
+     ';
+    if (!$includeInactive) {
+        $sql .= 'WHERE p.aktif = TRUE ';
+    }
+    $sql .= 'ORDER BY p.id_produk';
+    $products = db()->query($sql)->fetchAll();
+    foreach ($products as &$product) {
+        $product['active'] = $product['active'] === true
+            || $product['active'] === 1
+            || in_array(strtolower((string) $product['active']), ['1', 't', 'true'], true);
+    }
+    unset($product);
+    return $products;
 }
 
 // Daftar kategori yang ditampilkan pada katalog dan formulir produk.
@@ -30,7 +38,7 @@ function ingredient_list(): array
 {
     $items = db()
         ->query(
-            'SELECT id_bahan AS id, nama_bahan AS name, tersedia AS available
+            'SELECT id_bahan AS id, nama_bahan AS name, tersedia AS available, satuan AS unit
      FROM bahan_baku ORDER BY nama_bahan',
         )
         ->fetchAll();
@@ -103,6 +111,9 @@ function order_list(?int $customerId): array
                  CASE WHEN o.alasan_pembatalan IS NOT NULL THEN 'customer' ELSE '' END AS cancelled_by,
                  o.bukti_sebelum_path AS evidence_before_path,
                  o.bukti_sesudah_path AS evidence_after_path,
+                 CASE WHEN EXISTS (
+                   SELECT 1 FROM feedback f WHERE f.id_pesanan = o.id_pesanan
+                 ) THEN 1 ELSE 0 END AS has_feedback,
                  p.nama AS customer_name, p.email AS customer_email,
                  COALESCE(p.no_telp, '') AS customer_phone
           FROM pesanan o
@@ -141,6 +152,7 @@ function order_list(?int $customerId): array
         $order['subtotal'] = (int) $order['subtotal'];
         $order['shipping_fee'] = (int) $order['shipping_fee'];
         $order['total'] = (int) $order['total'];
+        $order['has_feedback'] = (bool) $order['has_feedback'];
     }
     unset($order);
     return $orders;

@@ -326,10 +326,10 @@ const A = {
     },
     produk: () =>
         `<div class="d-flex justify-content-between"><h4>Produk</h4><button class="btn btn-info btn-sm text-white" onclick="prodForm()">+ Tambah Produk</button></div>${tbl(
-            ['No.', 'Foto', 'Kode Produk', 'Nama Produk', 'Deskripsi', 'Harga', 'Aksi'],
+            ['No.', 'Foto', 'Kode Produk', 'Nama Produk', 'Deskripsi', 'Harga', 'Status', 'Aksi'],
             products.map(
                 (p, i) =>
-                    `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td>${acts(`prodForm(${p.id})`, `del('products',${p.id})`)}</td></tr>`,
+                    `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td><span class="badge ${p.active ? 'bg-success' : 'bg-secondary'}">${p.active ? 'Ready' : 'Tidak ready'}</span></td><td><button class="btn btn-sm ${p.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="setProductAvailability(${p.id}, ${!p.active})">${p.active ? 'Sembunyikan' : 'Tampilkan'}</button> <button class="btn btn-sm btn-warning text-white" onclick="prodForm(${p.id})"><i class="bi bi-pencil-fill"></i></button></td></tr>`,
             ),
         )}`,
     rekap: () => {
@@ -388,7 +388,7 @@ const A = {
                 ? `<button class="btn btn-sm btn-outline-primary" onclick="viewFeedbackAttachment(${id},'${feedback.attachment_type}')">Lihat lampiran</button>`
                 : '-';
             return `<tr><td>${index + 1}</td><td>${batchHtml(feedback.customer_name || feedback.name || 'Pelanggan')}</td>
-        <td>${feedback.order_id ? `#${batchHtml(feedback.order_id)}` : '-'}</td><td>${batchHtml(feedback.message || feedback.content || feedback.komentar || '')}</td>
+        <td>${feedback.order_id ? `#${batchHtml(feedback.order_id)}` : '-'}</td><td>${feedback.damage_report ? '<span class="badge text-bg-danger me-1">Kerusakan</span>' : ''}${batchHtml(feedback.message || feedback.content || feedback.komentar || '')}</td>
         <td>${attachment}</td><td>${batchHtml(formatDateTime(feedback.created_at))}</td><td><span class="badge ${unread ? 'text-bg-warning' : feedback.notification_id ? 'text-bg-success' : 'text-bg-secondary'}">${readStatus}</span></td>
         </tr>`;
         });
@@ -408,12 +408,12 @@ const A = {
         });
         const expenseRows = outs.map(
             (expense, index) =>
-                `<tr><td>${index + 1}</td><td>${batchHtml(expense.tanggal)}</td><td>${batchHtml(expense.keterangan)}</td><td>${rp(expense.jumlah)}</td><td>${acts(`outForm(${expense.id})`, `del('outs',${expense.id})`)}</td></tr>`,
+                `<tr><td>${index + 1}</td><td>${batchHtml(expense.tanggal)}</td><td>${batchHtml(expense.keterangan)}</td><td>${expense.quantity === null ? '-' : `${expense.quantity.toLocaleString('id-ID')} ${batchHtml(expense.unit || '')}`}</td><td>${rp(expense.jumlah)}</td><td>${acts(`outForm(${expense.id})`, `del('outs',${expense.id})`)}</td></tr>`,
         );
         return `<h4>Laporan Pemasukan dan Pengeluaran</h4><p class="text-muted">Pemasukan dihitung dari pesanan lunas. Total keuntungan merupakan pemasukan dikurangi pengeluaran.</p>
       <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows)}</section>
       <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pengeluaran bahan hanya dapat dicatat dari bahan baku yang sudah terdaftar.</p></div><button class="btn btn-info btn-sm text-white" onclick="outForm()"><i class="bi bi-plus-lg"></i> Tambah pengeluaran</button></div>
-      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Bahan baku', 'Jumlah', 'Aksi'], expenseRows) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>`;
+      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Bahan baku', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>`;
     },
 };
 
@@ -465,6 +465,11 @@ const sales = ({ limit } = {}) => {
             hasEvidence(stage)
                 ? `<button class="btn btn-sm btn-outline-success" onclick="viewOrderEvidence(${order.id},'${stage}')"><i class="bi bi-image"></i> Lihat</button>`
                 : '<span class="text-muted">Belum ada</span>';
+        const canUploadEvidence = order.status !== 'Dibatalkan' && order.payment_status !== 'Ditolak';
+        const uploadEvidenceControl = stage =>
+            canUploadEvidence
+                ? `<button class="btn btn-sm btn-outline-maroon" onclick="uploadOrderEvidence(${order.id},'${stage}')">Unggah foto</button>`
+                : '<span class="text-muted">Tidak dapat diunggah</span>';
         const customerCancelled = order.status === 'Dibatalkan' && order.payment_status === 'Menunggu Verifikasi';
         const payment = customerCancelled
             ? '<span class="badge text-bg-danger">Dibatalkan</span>'
@@ -487,8 +492,8 @@ const sales = ({ limit } = {}) => {
         const paymentFilter = customerCancelled ? 'Dibatalkan' : order.payment_status;
         return `<tr data-payment-status="${batchHtml(paymentFilter)}"><td>${index + 1}</td><td><strong>#${order.id}</strong><br>${batchHtml(order.nama)}<small class="d-block text-muted">${batchHtml(order.telepon || '-')}</small></td>
       <td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${rp(order.total)}</td><td>${fulfillment}</td><td class="order-address-cell">${batchHtml(String(address).replace(/^Wilayah:\s*/i, ''))}</td><td>${formatDateTime(order.tgl)}</td>
-      <td>${payment}</td><td>${refund}</td><td>${proof}</td><td>${status}${order.cancellation_reason ? `<button type="button" class="order-reason-link" onclick="showCancellationReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembatalan</span></button>` : ''}</td><td>${stageEvidence('before')}<div class="mt-1"><button class="btn btn-sm btn-outline-maroon" onclick="uploadOrderEvidence(${order.id},'before')">Unggah foto</button></div></td>
-      <td>${stageEvidence('after')}<div class="mt-1"><button class="btn btn-sm btn-outline-maroon" onclick="uploadOrderEvidence(${order.id},'after')">Unggah foto</button></div></td></tr>`;
+      <td>${payment}</td><td>${refund}</td><td>${proof}</td><td>${status}${order.cancellation_reason ? `<button type="button" class="order-reason-link" onclick="showCancellationReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembatalan</span></button>` : ''}</td><td>${stageEvidence('before')}<div class="mt-1">${uploadEvidenceControl('before')}</div></td>
+      <td>${stageEvidence('after')}<div class="mt-1">${uploadEvidenceControl('after')}</div></td></tr>`;
     });
     return rows.length
         ? tbl(
@@ -559,9 +564,9 @@ const adminLayout = (
 ]
     .map(
         ([href, icon, title]) =>
-            `<a class="${href === r ? 'on' : ''}" href="#/admin/${href}"><i class="bi bi-${icon} me-2"></i>${title}${href === 'penjualan' && unreadAdminOrderNotificationCount() ? `<span class="badge text-bg-danger ms-2">${unreadAdminOrderNotificationCount()}</span>` : ''}${href === 'feedback' && unreadAdminFeedbackCount() ? `<span class="badge text-bg-warning ms-2">${unreadAdminFeedbackCount()}</span>` : ''}</a>`,
+            `<a class="${href === r ? 'on' : ''}" href="#/admin/${href}"${href === r ? ' aria-current="page"' : ''}><i class="bi bi-${icon} me-2"></i>${title}${href === 'penjualan' && unreadAdminOrderNotificationCount() ? `<span class="badge text-bg-danger ms-2">${unreadAdminOrderNotificationCount()}</span>` : ''}${href === 'feedback' && unreadAdminFeedbackCount() ? `<span class="badge text-bg-warning ms-2">${unreadAdminFeedbackCount()}</span>` : ''}</a>`,
     )
-    .join('')}<a class="out" onclick="logout()">Keluar</a></aside>
+    .join('')}<a class="out" onclick="logout()"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Keluar</a></aside>
 <div class="admin-main"><div class="topbar"><button class="admin-menu-toggle" id="adminMenuToggle" type="button" aria-label="Buka menu" aria-controls="adminSidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button><div class="search"><i class="bi bi-search"></i><input placeholder="Cari pesanan atau bahan baku" value="${batchHtml(adminSearchText)}" oninput="adminGlobalSearch(this.value)"></div><span>Hi, Selamat Datang Admin</span></div><main class="admin-content"><div class="box3d admin-card">${c}</div></main></div></div>`;
 
 function setAdminNavigationOpen(open) {

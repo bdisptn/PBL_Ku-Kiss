@@ -39,6 +39,13 @@ const EMPTY_PROFILE_IMAGE =
 const productImage = image =>
     image ? (image.startsWith('data:image/') || image.includes('/') ? image : `img/${image}`) : EMPTY_PRODUCT_IMAGE;
 const API_URL = 'api/index.php';
+const SECURITY_QUESTIONS = {
+    school: 'Apa nama sekolah pertama atau sekolah yang paling berkesan bagi Anda?',
+    parent: 'Siapa nama panggilan orang tua/wali Anda?',
+    pet: 'Siapa nama hewan peliharaan pertama Anda?',
+    close_person: 'Siapa nama orang terdekat Anda saat kecil?',
+    family_member: 'Siapa nama panggilan anggota keluarga yang dekat dengan Anda?',
+};
 const L =
     'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusod tempor incididunt ut labore et dolore magna aliqua. Quis ipsu msuspendisse';
 const flash = m => {
@@ -139,6 +146,7 @@ const mapProduct = value => ({
     kat: value.category_name || '',
     category_id: Number(value.category_id || 0),
     img: value.image_path || '',
+    active: value.active === true,
 });
 const mapOrder = value => ({
     ...value,
@@ -152,6 +160,7 @@ const mapOrder = value => ({
     cancellation_deadline: value.cancellation_deadline || '',
     evidence_before_path: value.evidence_before_path || value.before_delivery_evidence || '',
     evidence_after_path: value.evidence_after_path || value.after_delivery_evidence || '',
+    has_feedback: Boolean(value.has_feedback),
     cancelled_by: value.cancelled_by || '',
     items: (value.items || []).map(item => ({
         nama: item.name,
@@ -194,6 +203,7 @@ async function loadOrders() {
 // Memuat seluruh data operasional yang dibutuhkan halaman admin.
 async function loadAdminData() {
     const data = await api('admin-data');
+    const legacyExpenseMeasurements = load('mockExpenseStockWeights', {});
     orders = data.orders.map(mapOrder);
     products = data.products.map(mapProduct);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
@@ -205,6 +215,15 @@ async function loadAdminData() {
         ingredientId: Number(value.ingredient_id || 0),
         keterangan: value.description,
         jumlah: Number(value.amount),
+        quantity:
+            value.quantity !== null && value.quantity !== undefined
+                ? Number(value.quantity)
+                : Number(legacyExpenseMeasurements[value.id]?.quantity || 0) || null,
+        unit:
+            value.unit ||
+            (BAHAN_UNITS.includes(legacyExpenseMeasurements[value.id]?.unit)
+                ? legacyExpenseMeasurements[value.id].unit
+                : ''),
     }));
     ingredients = data.ingredients.map(value => {
         const id = Number(value.id);
