@@ -1,13 +1,16 @@
 <?php
 // Memvalidasi dan menerima lampiran feedback pelanggan.
-function feedback_attachment(): ?string
+function feedback_attachment(bool $required = false): ?string
 {
     if (!isset($_FILES['attachment']) || $_FILES['attachment']['error'] === UPLOAD_ERR_NO_FILE) {
+        if ($required) {
+            throw new ApiException('Lampirkan foto atau video sebagai bukti kerusakan.', 422);
+        }
         return null;
     }
     $file = $_FILES['attachment'];
     if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
-        json_response(['error' => 'Lampiran gagal diunggah. Silakan coba lagi.'], 422);
+        throw new ApiException('Lampiran gagal diunggah. Silakan coba lagi.', 422);
     }
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     $types = [
@@ -19,24 +22,24 @@ function feedback_attachment(): ?string
         'video/quicktime' => ['mov', 2 * 1024 * 1024],
     ];
     if (!isset($types[$mime]) || $file['size'] <= 0 || $file['size'] > $types[$mime][1]) {
-        json_response(['error' => 'Pilih foto JPG/PNG/WebP (maks. 1 MB) atau video MP4/WebM/MOV (maks. 2 MB).'], 422);
+        throw new ApiException('Pilih foto JPG/PNG/WebP (maks. 1 MB) atau video MP4/WebM/MOV (maks. 2 MB).', 422);
     }
     if (str_starts_with($mime, 'image/')) {
         $image = @getimagesize($file['tmp_name']);
         if (!$image || $image['mime'] !== $mime) {
-            json_response(['error' => 'File foto tidak valid.'], 422);
+            throw new ApiException('File foto tidak valid.', 422);
         }
     }
     $folder = 'storage/feedback';
     $directory = dirname(__DIR__) . '/' . $folder;
     if (!is_dir($directory) && !mkdir($directory, 0750, true) && !is_dir($directory)) {
         error_log("KU-KISS: gagal membuat direktori upload $directory");
-        json_response(['error' => 'Penyimpanan lampiran tidak tersedia.'], 500);
+        throw new ApiException('Penyimpanan lampiran tidak tersedia.', 500);
     }
     $name = bin2hex(random_bytes(20)) . '.' . $types[$mime][0];
     if (!move_uploaded_file($file['tmp_name'], $directory . '/' . $name)) {
         error_log("KU-KISS: gagal menyimpan lampiran di $directory");
-        json_response(['error' => 'Lampiran gagal disimpan.'], 500);
+        throw new ApiException('Lampiran gagal disimpan.', 500);
     }
     return $folder . '/' . $name;
 }
@@ -47,45 +50,67 @@ function create_feedback(array $user): never
     csrf_check();
     $data = $_POST ?: request_data();
     $message = valid_text($data['message'] ?? '', 'Pesan feedback', 2000);
+    $damageValue = $data['damage_report'] ?? '0';
+    if (!in_array($damageValue, ['0', '1'], true)) {
+        json_response(['error' => 'Status laporan kerusakan tidak valid.'], 422);
+    }
+    $damageReport = $damageValue === '1';
     $orderId = null;
     if (isset($data['order_id']) && $data['order_id'] !== '' && $data['order_id'] !== null) {
         $orderId = positive_int($data['order_id'], 'ID pesanan');
         if ($orderId < 1) {
             json_response(['error' => 'ID pesanan tidak valid.'], 422);
         }
-        $stmt = db()->prepare(
-            'SELECT status_pesanan, bukti_sesudah_path
-       FROM pesanan WHERE id_pesanan = ? AND id_pelanggan = ?',
-        );
-        $stmt->execute([$orderId, $user['id']]);
-        $order = $stmt->fetch();
-        if (!$order) {
-            json_response(['error' => 'Pesanan tidak ditemukan untuk akun ini.'], 404);
-        }
-        if ($order['status_pesanan'] !== 'Selesai' || !$order['bukti_sesudah_path']) {
-            throw new ApiException(
-                'Feedback pesanan dapat dikirim setelah pesanan selesai dan bukti pengiriman diunggah admin.',
-                409,
-            );
-        }
     }
-    $attachment = feedback_attachment();
     $pdo = db();
     $pdo->beginTransaction();
+    $attachment = null;
     try {
+        if ($orderId !== null) {
+            $stmt = $pdo->prepare(
+                'SELECT bukti_sesudah_path
+           FROM pesanan WHERE id_pesanan = ? AND id_pelanggan = ? FOR UPDATE',
+            );
+            $stmt->execute([$orderId, $user['id']]);
+            $order = $stmt->fetch();
+            if (!$order) {
+                throw new ApiException('Pesanan tidak ditemukan untuk akun ini.', 404);
+            }
+            if (!$order['bukti_sesudah_path']) {
+                throw new ApiException(
+                    'Feedback pesanan dapat dikirim setelah bukti akhir pesanan diunggah admin.',
+                    409,
+                );
+            }
+            $stmt = $pdo->prepare(
+                'SELECT CASE WHEN EXISTS (
+                   SELECT 1 FROM feedback WHERE id_pesanan = ?
+               ) THEN 1 ELSE 0 END',
+            );
+            $stmt->execute([$orderId]);
+            if ($stmt->fetchColumn()) {
+                throw new ApiException('Anda sudah mengirim feedback untuk pesanan ini.', 409);
+            }
+        }
+        $attachment = feedback_attachment($damageReport);
         $stmt = $pdo->prepare(
-            'INSERT INTO feedback (id_pelanggan, id_pesanan, pesan, lampiran_path)
-       VALUES (?, ?, ?, ?) RETURNING id_feedback',
+            'INSERT INTO feedback (id_pelanggan, id_pesanan, pesan, lampiran_path, laporan_kerusakan)
+       VALUES (?, ?, ?, ?, ?) RETURNING id_feedback',
         );
-        $stmt->execute([$user['id'], $orderId, $message, $attachment]);
+        $stmt->bindValue(1, (int) $user['id'], PDO::PARAM_INT);
+        $stmt->bindValue(2, $orderId, $orderId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+        $stmt->bindValue(3, $message, PDO::PARAM_STR);
+        $stmt->bindValue(4, $attachment, $attachment === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+        $stmt->bindValue(5, $damageReport, PDO::PARAM_BOOL);
+        $stmt->execute();
         $feedbackId = (int) $stmt->fetchColumn();
         notify_admins(
             $pdo,
             $orderId,
             $feedbackId,
             'feedback',
-            'Feedback pelanggan baru',
-            'Feedback baru dari ' . ($user['name'] ?? 'pelanggan') . '.',
+            $damageReport ? 'Laporan kerusakan pesanan' : 'Feedback pelanggan baru',
+            ($damageReport ? 'Laporan kerusakan dari ' : 'Feedback baru dari ') . ($user['name'] ?? 'pelanggan') . '.',
         );
         $pdo->commit();
     } catch (Throwable $error) {
@@ -170,23 +195,58 @@ function save_order_evidence(): never
     if ($id < 1 || !in_array($stage, ['before', 'after'], true)) {
         throw new ApiException('Pesanan atau tahap bukti tidak valid.', 422);
     }
-    $path = uploaded_image('image', 'storage/evidence', true, 1024 * 1024, 'Foto bukti wajib diunggah.');
     $column = $stage === 'before' ? 'bukti_sebelum_path' : 'bukti_sesudah_path';
-    $stmt = db()->prepare('SELECT ' . $column . ' FROM pesanan WHERE id_pesanan = ?');
-    $stmt->execute([$id]);
-    $oldPath = $stmt->fetchColumn();
-    if ($oldPath === false) {
-        remove_private_upload($path);
-        throw new ApiException('Pesanan tidak ditemukan.', 404);
-    }
+    $pdo = null;
+    $path = null;
     try {
-        db()
-            ->prepare('UPDATE pesanan SET ' . $column . ' = ? WHERE id_pesanan = ?')
-            ->execute([$path, $id]);
+        $pdo = db();
+        $pdo->beginTransaction();
+        $stmt = $pdo->prepare(
+            'SELECT id_pelanggan AS customer_id, status_pesanan AS status,
+                    status_pembayaran AS payment_status, ' . $column . ' AS old_path,
+                    CASE WHEN EXISTS (
+                        SELECT 1 FROM feedback WHERE id_pesanan = pesanan.id_pesanan
+                    ) THEN 1 ELSE 0 END AS has_feedback
+             FROM pesanan WHERE id_pesanan = ? FOR UPDATE',
+        );
+        $stmt->execute([$id]);
+        $order = $stmt->fetch();
+        if (!$order) {
+            throw new ApiException('Pesanan tidak ditemukan.', 404);
+        }
+        if ($order['status'] === 'Dibatalkan' || $order['payment_status'] === 'Ditolak') {
+            throw new ApiException('Bukti proses tidak dapat diunggah untuk pesanan yang dibatalkan atau ditolak.', 409);
+        }
+        $path = uploaded_image('image', 'storage/evidence', true, 1024 * 1024, 'Foto bukti wajib diunggah.');
+        $pdo->prepare('UPDATE pesanan SET ' . $column . ' = ? WHERE id_pesanan = ?')->execute([$path, $id]);
+        if ($stage === 'after') {
+            $pdo->prepare(
+                "DELETE FROM notifikasi_aplikasi
+                 WHERE id_pelanggan = ? AND id_pesanan = ? AND jenis_notifikasi = 'order_evidence_uploaded'",
+            )->execute([(int) $order['customer_id'], $id]);
+            $message = (bool) $order['has_feedback']
+                ? "Admin telah mengunggah bukti akhir pesanan #$id. Buka detail pesanan untuk melihat foto."
+                : "Admin telah mengunggah bukti akhir pesanan #$id. Buka detail pesanan untuk melihat foto dan memberikan feedback.";
+            notify_customer(
+                $pdo,
+                (int) $order['customer_id'],
+                $id,
+                'order_evidence_uploaded',
+                'Bukti akhir pesanan telah diunggah',
+                $message,
+            );
+        }
+        $pdo->commit();
     } catch (Throwable $error) {
-        remove_private_upload($path);
+        if ($pdo instanceof PDO && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        if (is_string($path)) {
+            remove_private_upload($path);
+        }
         throw $error;
     }
+    $oldPath = $order['old_path'];
     if (is_string($oldPath) && $oldPath !== $path) {
         remove_private_upload($oldPath);
     }
@@ -323,7 +383,7 @@ function order_create(array $user): never
             $quantity = $item['quantity'];
             $stmt = $pdo->prepare(
                 'SELECT id_produk AS id, nama_produk AS name, harga AS price
-         FROM produk WHERE id_produk = ? FOR UPDATE',
+         FROM produk WHERE id_produk = ? AND aktif = TRUE FOR UPDATE',
             );
             $stmt->execute([$productId]);
             $product = $stmt->fetch();

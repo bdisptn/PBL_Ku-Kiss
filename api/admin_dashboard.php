@@ -7,14 +7,16 @@ function admin_summary(array $admin): array
         ->query(
             'SELECT id_pengeluaran AS id, id_batch AS batch_id, id_bahan AS ingredient_id,
             tanggal_pengeluaran AS expense_date,
-            COALESCE(keterangan, \'\') AS description, total_pengeluaran AS amount
+            COALESCE(keterangan, \'\') AS description, total_pengeluaran AS amount,
+            jumlah_bahan AS quantity, satuan_bahan AS unit
      FROM pengeluaran ORDER BY tanggal_pengeluaran DESC, id_pengeluaran DESC',
         )
         ->fetchAll();
-    $products = product_list();
+    $products = product_list(true);
     $feedback = db()->prepare(
         "SELECT f.id_feedback AS id, COALESCE(p.nama, p.username) AS customer_name,
             f.id_pesanan AS order_id, f.pesan AS message,
+            f.laporan_kerusakan AS damage_report,
             f.lampiran_path AS attachment_path, f.tanggal_feedback AS created_at,
             n.id_notifikasi AS notification_id, n.dibaca_pada AS read_at
      FROM feedback f
@@ -32,6 +34,7 @@ function admin_summary(array $admin): array
         $item['attachment_type'] = in_array($extension, ['mp4', 'webm', 'mov'], true) ? 'video' : 'image';
         unset($item['attachment_path']);
         $item['id'] = (int) $item['id'];
+        $item['damage_report'] = (bool) $item['damage_report'];
         if ($item['order_id'] !== null) {
             $item['order_id'] = (int) $item['order_id'];
         }
@@ -44,6 +47,7 @@ function admin_summary(array $admin): array
         $expense['id'] = (int) $expense['id'];
         $expense['ingredient_id'] = $expense['ingredient_id'] === null ? null : (int) $expense['ingredient_id'];
         $expense['amount'] = (int) $expense['amount'];
+        $expense['quantity'] = $expense['quantity'] === null ? null : (float) $expense['quantity'];
     }
     unset($expense);
     return [

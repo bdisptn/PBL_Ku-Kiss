@@ -226,7 +226,7 @@ function remove_private_upload(?string $path): void
 function user_record(int $id, string $role): ?array
 {
     $stmt = db()->prepare(
-        'SELECT id_pengguna AS id, nama AS name,
+        'SELECT id_pengguna AS id, username, nama AS name,
             CASE WHEN role = \'admin\' THEN username ELSE email END AS email,
             COALESCE(no_telp, \'\') AS phone, role,
             CASE WHEN role = \'customer\' THEN foto ELSE NULL END AS photo_path

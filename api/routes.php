@@ -34,6 +34,7 @@ try {
         $email = strtolower(valid_text($data['email'] ?? '', 'Email', 100));
         $password = $data['password'] ?? '';
         $phone = valid_text($data['phone'] ?? '', 'Nomor handphone', 20);
+        $recoveryPin = validated_recovery_pin($data['recovery_pin'] ?? null);
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             json_response(['error' => 'Format email tidak valid.'], 422);
         }
@@ -52,23 +53,84 @@ try {
             $username = $baseUsername . '-' . $suffix++;
         }
 
-        $stmt = db()->prepare(
-            'INSERT INTO pengguna (username, email, password, nama, no_telp, role)
-       VALUES (?, ?, ?, ?, ?, \'customer\') RETURNING id_pengguna',
-        );
+        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+        $recoveryPinHash = password_hash($recoveryPin, PASSWORD_DEFAULT);
+        $pdo = db();
+        $pdo->beginTransaction();
         try {
-            $stmt->execute([$username, $email, password_hash($password, PASSWORD_DEFAULT), $name, $phone]);
-        } catch (PDOException $error) {
-            if ($error->getCode() === '23505') {
+            $stmt = $pdo->prepare(
+                'INSERT INTO pengguna (username, email, password, nama, no_telp, role)
+                 VALUES (?, ?, ?, ?, ?, \'customer\') RETURNING id_pengguna',
+            );
+            $stmt->execute([$username, $email, $passwordHash, $name, $phone]);
+            $userId = (int) $stmt->fetchColumn();
+            $pdo->prepare('INSERT INTO pin_pemulihan (id_pengguna, pin_hash) VALUES (?, ?)')
+                ->execute([$userId, $recoveryPinHash]);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            if ($error instanceof PDOException && $error->getCode() === '23505') {
                 json_response(['error' => 'Email sudah terdaftar.'], 409);
             }
             throw $error;
         }
-        $userId = (int) $stmt->fetchColumn();
         session_regenerate_id(true);
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
         $_SESSION['user'] = user_record($userId, 'customer');
         json_response(['user' => $_SESSION['user'], 'csrf' => $_SESSION['csrf']], 201);
+    }
+
+    if ($action === 'password-recover' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_check();
+        $data = request_data();
+        $username = strtolower(valid_text($data['username'] ?? '', 'Username', 50));
+        $recoveryPin = validated_recovery_pin($data['recovery_pin'] ?? null);
+        $password = $data['password'] ?? '';
+        if (!is_string($password) || strlen($password) < 10 || strlen($password) > 200) {
+            json_response(['error' => 'Password harus terdiri dari 10 sampai 200 karakter.'], 422);
+        }
+
+        $pdo = db();
+        $ip = pin_recovery_ip();
+        $pdo->beginTransaction();
+        try {
+            lock_pin_recovery_attempts($username, $ip);
+            if (pin_recovery_attempts_exceeded($username, $ip)) {
+                $pdo->commit();
+                json_response(['error' => 'Terlalu banyak percobaan PIN. Akun dikunci sementara selama 15 menit.'], 429);
+            }
+
+            $stmt = $pdo->prepare(
+                'SELECT p.id_pengguna AS id, recovery.pin_hash
+                 FROM pengguna p
+                 LEFT JOIN pin_pemulihan recovery ON recovery.id_pengguna = p.id_pengguna
+                 WHERE p.role = \'customer\' AND lower(p.username) = ?
+                 FOR UPDATE OF p',
+            );
+            $stmt->execute([$username]);
+            $account = $stmt->fetch();
+            $pinHash = $account['pin_hash'] ?? '';
+            $verified = $account && is_string($pinHash) && $pinHash !== '' && password_verify($recoveryPin, $pinHash);
+
+            if (!$verified) {
+                record_pin_recovery_attempt($username, $ip, false);
+                $pdo->commit();
+                json_response(['error' => 'Username atau PIN pemulihan tidak cocok.'], 400);
+            }
+
+            $pdo->prepare('UPDATE pengguna SET password = ? WHERE id_pengguna = ? AND role = \'customer\'')
+                ->execute([password_hash($password, PASSWORD_DEFAULT), $account['id']]);
+            record_pin_recovery_attempt($username, $ip, true);
+            $pdo->commit();
+            json_response(['message' => 'Password berhasil diperbarui. Silakan masuk dengan password baru.']);
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
     }
 
     if ($action === 'login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -176,11 +238,11 @@ try {
             $action,
             [
                 'product-save',
+                'product-availability',
                 'category-save',
                 'expense-save',
                 'batch-create',
                 'batch-close',
-                'product-delete',
                 'category-delete',
                 'expense-delete',
                 'order-payment',
@@ -208,8 +270,8 @@ try {
     if ($action === 'product-save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         save_product();
     }
-    if ($action === 'product-delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-        delete_record('product');
+    if ($action === 'product-availability' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        set_product_availability();
     }
     if ($action === 'category-save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         save_category();

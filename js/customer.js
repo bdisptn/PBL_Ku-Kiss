@@ -2,11 +2,19 @@
 // ============================================================
 // Navigasi menyesuaikan sesi pelanggan, termasuk tautan riwayat dan notifikasi.
 const unreadCustomerNotificationCount = () => customerNotificationItems.filter(item => !item.read_at).length;
-const nav = () => `<nav class="navbar navbar-expand-lg bg-white nav-3d sticky-top"><div class="container">
+const customerNavRoute = () => {
+    const route = location.hash.slice(2).split('/')[0] || '';
+    if (route === 'produk') return 'menu';
+    if (['pesanan', 'riwayat', 'feedback'].includes(route)) return 'riwayat';
+    return route;
+};
+const nav = () => {
+    const activeRoute = customerNavRoute();
+    return `<nav class="navbar navbar-expand-lg bg-white nav-3d sticky-top"><div class="container">
 <a class="navbar-brand brand" href="#/"><img src="img/logo.png" class="logo">KU-KISS</a>
 <div class="d-flex align-items-center gap-2 ms-auto d-lg-none">
-${user?.role === 'customer' ? `<a class="mobile-notification-link" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca"><span class="notification-bell"><i class="bi bi-bell"></i>${unreadCustomerNotificationCount() ? `<span class="notification-count">${unreadCustomerNotificationCount() > 99 ? '99+' : unreadCustomerNotificationCount()}</span>` : ''}</span></a>` : ''}
-<a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil" aria-label="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a>
+${user?.role === 'customer' ? `<a class="mobile-notification-link${activeRoute === 'notifikasi' ? ' is-active' : ''}" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca"${activeRoute === 'notifikasi' ? ' aria-current="page"' : ''}><span class="notification-bell"><i class="bi bi-bell"></i>${unreadCustomerNotificationCount() ? `<span class="notification-count">${unreadCustomerNotificationCount() > 99 ? '99+' : unreadCustomerNotificationCount()}</span>` : ''}</span></a>` : ''}
+<a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil" aria-label="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a>
 <button class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#nv"><span class="navbar-toggler-icon"></span></button>
 </div>
 <div id="nv" class="collapse navbar-collapse"><ul class="navbar-nav ms-auto align-items-lg-center gap-lg-4">
@@ -16,19 +24,23 @@ ${[
     ['keranjang', 'cart-fill', 'Keranjang'],
     ['about', 'info-circle', 'About Us'],
 ]
-    .map(([h, i, t]) => `<li><a class="nav-link" href="#/${h}"><i class="bi bi-${i}"></i> ${t}</a></li>`)
+    .map(([h, i, t]) => {
+        const active = activeRoute === h;
+        return `<li><a class="nav-link${active ? ' active' : ''}" href="#/${h}"${active ? ' aria-current="page"' : ''}><i class="bi bi-${i}"></i> ${t}</a></li>`;
+    })
     .join('')}
-${user?.role === 'customer' ? '<li><a class="nav-link" href="#/riwayat"><i class="bi bi-receipt"></i> Pesanan Saya</a></li>' : ''}
+${user?.role === 'customer' ? `<li><a class="nav-link${activeRoute === 'riwayat' ? ' active' : ''}" href="#/riwayat"${activeRoute === 'riwayat' ? ' aria-current="page"' : ''}><i class="bi bi-receipt"></i> Pesanan Saya</a></li>` : ''}
 ${
     user?.role === 'customer'
-        ? `<li class="d-none d-lg-block"><a class="nav-link notification-link" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca">
+        ? `<li class="d-none d-lg-block"><a class="nav-link notification-link${activeRoute === 'notifikasi' ? ' active' : ''}" href="#/notifikasi" title="Notifikasi" aria-label="Notifikasi, ${unreadCustomerNotificationCount()} belum dibaca"${activeRoute === 'notifikasi' ? ' aria-current="page"' : ''}>
   <span class="notification-bell"><i class="bi bi-bell"></i>${unreadCustomerNotificationCount() ? `<span class="notification-count">${unreadCustomerNotificationCount() > 99 ? '99+' : unreadCustomerNotificationCount()}</span>` : ''}</span>
 </a></li>`
         : ''
 }
-${user?.role !== 'admin' ? `<li><a href="${user ? '#/profil' : '#/login'}" class="text-decoration-none" title="Profil"><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
+${user?.role !== 'admin' ? `<li><a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
 <li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
 </ul></div></div></nav>`;
+};
 const foot =
     () => `<footer class="py-4"><div class="container row mx-auto g-3"><div class="col-md-8"><div class="brand fs-5"><img src="img/logo.png" class="logo">KU- KISS</div>
 <small class="text-muted d-block mt-2">${PICKUP_ADDRESS}</small></div>
@@ -54,7 +66,8 @@ function orderCancellationEligibility(order) {
 // dan URL aman untuk bukti pengantaran yang dilayani oleh endpoint privat.
 const customerOrderEvidenceUrl = (id, stage) =>
     `${API_URL}?action=order-evidence&id=${encodeURIComponent(id)}&stage=${encodeURIComponent(stage)}`;
-const canLeaveOrderFeedback = order => order.status === 'Selesai' && Boolean(order.evidence_after_path);
+const isEligibleForOrderFeedback = order => Boolean(order.evidence_after_path);
+const canLeaveOrderFeedback = order => isEligibleForOrderFeedback(order) && !order.has_feedback;
 
 function loadCustomerNotifications() {
     if (customerNotificationsLoaded) return Promise.resolve();
@@ -71,9 +84,11 @@ function loadCustomerNotifications() {
                         ? 'bi-exclamation-circle'
                         : item.type === 'order_cancelled'
                           ? 'bi-x-circle'
-                          : item.type.startsWith('batch_')
-                            ? 'bi-calendar-check'
-                            : 'bi-receipt',
+                          : item.type === 'order_evidence_uploaded'
+                            ? 'bi-camera'
+                            : item.type.startsWith('batch_')
+                              ? 'bi-calendar-check'
+                              : 'bi-receipt',
             }));
             customerNotificationsLoaded = true;
         })
@@ -105,9 +120,15 @@ async function openCustomerNotification(notificationId, orderId) {
         await api('notification-read', { method: 'POST', body: { id: notificationId } });
         customerNotificationsLoaded = false;
         await loadCustomerNotifications();
-        location.hash = orderId ? `#/pesanan/${encodeURIComponent(orderId)}` : '#/menu';
+        if (orderId && user?.role === 'customer') {
+            ordersLoaded = false;
+            await loadOrders();
+        }
+        const destination = orderId ? `#/pesanan/${encodeURIComponent(orderId)}` : '#/menu';
+        if (location.hash === destination) await render();
+        else location.hash = destination;
     } catch (error) {
-        flash(`Notifikasi gagal diperbarui: ${error.message}`);
+        flash(`Notifikasi atau detail pesanan gagal diperbarui: ${error.message}`);
     }
 }
 async function markNotificationsRead() {
@@ -168,9 +189,25 @@ const goToBestSellerBrownies = () => {
 const P = {
     home: () =>
         `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}
-        <div class="row g-4 mb-4"><div class="col-lg-7"><div class="box3d h-100 d-flex align-items-center gap-4 p-4 home-hero-card"><img src="img/brownies.png" class="hero-img"><div><h5>Best Seller Brownies</h5><p class="text-muted small home-description">Cokelat pekat yang kaya dan sedikit pahit berpadu dengan tekstur fudgy yang lembut dan lumer, seperti pelukan hangat dalam setiap gigitan. Dipanggang segar dengan penuh cinta, brownies ini siap jadi si manis favorit yang bikin kamu susah bilang cukup di setiap batch Open PO.</p><button class="btn btn-maroon w-100" onclick="goToBestSellerBrownies()">Beli Sekarang</button></div></div></div>
-    <div class="col-lg-5"><div class="box3d h-100 p-4 text-center"><h5 class="mb-3">Cookies Terpopuler</h5><div class="popular-list">${[3, 4, 5].map(i => `<button type="button" class="popular-card hov" onclick="go(${i})" aria-label="Lihat ${prod(i).nama}"><img class="pop mb-2" src="${productImage(prod(i).img)}" alt="${prod(i).nama}"><span class="popular-name">${prod(i).nama}</span></button>`).join('')}</div></div></div></div>
-    <div class="pill mx-auto my-4">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
+        <div class="home-feature-grid">
+            <section class="box3d home-hero-card" aria-labelledby="homeHeroTitle">
+                <div class="home-hero-visual">
+                    <img src="img/brownies.png" class="hero-img home-hero-image" alt="Brownies cokelat KU-KISS">
+                </div>
+                <div class="home-hero-copy">
+                    <h1 id="homeHeroTitle">Best Seller Brownies</h1>
+                    <p>Cokelat pekat yang kaya dan sedikit pahit berpadu dengan tekstur fudgy yang lembut dan lumer, seperti pelukan hangat dalam setiap gigitan. Dipanggang segar dengan penuh cinta, brownies ini siap jadi si manis favorit yang bikin kamu susah bilang cukup di setiap batch Open PO.</p>
+                    <button class="btn btn-maroon" onclick="goToBestSellerBrownies()">Beli Sekarang</button>
+                </div>
+            </section>
+            <section class="box3d home-popular-panel" aria-labelledby="popularCookiesTitle">
+                <div class="home-popular-heading">
+                    <h2 id="popularCookiesTitle">Cookies Terpopuler</h2>
+                </div>
+                <div class="popular-list">${[3, 4, 5].map(i => `<button type="button" class="popular-card hov" onclick="go(${i})" aria-label="Lihat ${prod(i).nama}"><img class="pop mb-2" src="${productImage(prod(i).img)}" alt="${prod(i).nama}"><span class="popular-name">${prod(i).nama}</span></button>`).join('')}</div>
+            </section>
+        </div>
+    <div class="pill mx-auto my-4 catalog-heading">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
     <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small about-description">KuKiss lahir dari kecintaan terhadap camilan manis berkualitas. Kami menghadirkan beragam varian soft-baked cookies buatan rumah dengan tekstur renyah di luar dan lembut lumer di dalam, karena kami percaya cookies premium tidak harus menguras kantong. Setiap varian dibuat dengan bahan-bahan pilihan dan resep yang diracik dengan teliti, agar setiap gigitan menghadirkan rasa yang konsisten dan berkesan. Untuk menjaga kesegaran dan cita rasa terbaik, KuKiss dijalankan dengan sistem Open Pre-Order (PO), di mana setiap pesanan dipanggang segar langsung dari oven sehingga tiba di tangan Anda dalam kondisi paling nikmat. Cocok untuk menemani hari-hari Anda, menjadi hadiah istimewa, atau melengkapi momen berkumpul bersama orang tersayang.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div></div>`,
     // Penjelasan about us
 
@@ -361,7 +398,12 @@ const P = {
         <h6 class="text-maroon"><i class="bi bi-chat-left-text me-1"></i>Kritik, saran, atau komplain</h6>
         <label for="feedback-${escapeHTML(pesanan.id)}" class="form-label small">Ceritakan tanggapan Anda mengenai pesanan ini.</label>
         <textarea id="feedback-${escapeHTML(pesanan.id)}" class="form-control" rows="4" maxlength="2000" placeholder="Tulis komentar..." required>${escapeHTML(feedbackComment)}</textarea>
-        <label for="feedbackMedia-${escapeHTML(pesanan.id)}" class="form-label small mt-3">Foto atau video pendukung (opsional)</label>
+        <div class="form-check mt-3">
+          <input id="feedbackDamage-${escapeHTML(pesanan.id)}" class="form-check-input" type="checkbox" onchange="toggleCustomerFeedbackDamage(event)">
+          <label for="feedbackDamage-${escapeHTML(pesanan.id)}" class="form-check-label">Ada kerusakan pada barang yang diantar</label>
+        </div>
+        <small class="form-text text-danger" data-damage-required hidden>Untuk laporan kerusakan, foto atau video bukti wajib dilampirkan.</small>
+        <label for="feedbackMedia-${escapeHTML(pesanan.id)}" class="form-label small mt-3">Foto atau video pendukung</label>
         <input id="feedbackMedia-${escapeHTML(pesanan.id)}" class="form-control" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onchange="previewCustomerFeedbackMedia(event)" aria-describedby="feedbackMediaHelp-${escapeHTML(pesanan.id)}">
         <small id="feedbackMediaHelp-${escapeHTML(pesanan.id)}" class="form-text text-muted">Foto JPG/PNG/WebP maks. 1 MB; video MP4/WebM/MOV maks. 2 MB.</small>
         <img id="feedbackMediaImage-${escapeHTML(pesanan.id)}" class="customer-feedback-preview" src="${feedbackIsVideo ? '' : escapeHTML(feedbackMedia)}" alt="Pratinjau foto pendukung" ${feedbackMedia && !feedbackIsVideo ? '' : 'hidden'}>
@@ -369,7 +411,9 @@ const P = {
         <div class="customer-feedback-note">Masukan akan dikirim ke admin setelah berhasil tersimpan.</div>
         <button type="submit" class="btn btn-outline-maroon btn-sm mt-2">Kirim feedback</button>
       </form>`
-              : ''
+              : isEligibleForOrderFeedback(pesanan) && pesanan.has_feedback
+                ? '<div class="alert alert-success mt-3 mb-0"><i class="bi bi-check-circle me-1"></i>Feedback untuk pesanan ini sudah dikirim. Anda tidak dapat mengirimkannya kembali.</div>'
+                : ''
       }
       <div class="order-aftercare">
         <span class="text-muted small">Status: <strong>${statusLabel}</strong> · Pesanan #${pesanan.id}</span>
@@ -383,7 +427,7 @@ const P = {
             ? `<div class="box3d p-5 text-center"><h5>Masuk sebagai pelanggan untuk melihat notifikasi.</h5><a href="#/login" class="btn btn-maroon mt-2">Masuk</a></div>`
             : `<section class="customer-notifications-page">
         <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mb-3">
-          <div><h4 class="mb-1">Notifikasi</h4><p class="text-muted small mb-0">Pembaruan status pembayaran dan pesanan Anda.</p></div>
+          <div><h4 class="mb-1">Notifikasi</h4><p class="text-muted small mb-0">Pembaruan pembayaran, status pesanan, dan bukti proses pesanan Anda.</p></div>
           <div class="d-flex gap-2 flex-wrap">
             <button type="button" class="btn btn-outline-maroon btn-sm" onclick="refreshCustomerNotifications()"><i class="bi bi-arrow-clockwise"></i> Perbarui</button>
             ${unreadCustomerNotificationCount() ? '<button type="button" class="btn btn-outline-maroon btn-sm" onclick="markNotificationsRead()">Tandai semua dibaca</button>' : ''}
@@ -427,6 +471,16 @@ const P = {
               .join('')}</select>
           <label for="feedbackMessage" class="form-label">Pesan</label>
           <textarea id="feedbackMessage" class="form-control" rows="6" maxlength="2000" placeholder="Tuliskan kritik, saran, atau masukan..." required></textarea>
+          <div class="form-check mt-3">
+            <input id="feedbackDamage-general" class="form-check-input" type="checkbox" onchange="toggleCustomerFeedbackDamage(event)">
+            <label for="feedbackDamage-general" class="form-check-label">Ada kerusakan pada barang yang diantar</label>
+          </div>
+          <small class="form-text text-danger" data-damage-required hidden>Untuk laporan kerusakan, foto atau video bukti wajib dilampirkan.</small>
+          <label for="feedbackMedia-general" class="form-label mt-3">Foto atau video pendukung</label>
+          <input id="feedbackMedia-general" class="form-control" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime" onchange="previewCustomerFeedbackMedia(event)" aria-describedby="feedbackMediaHelp-general">
+          <small id="feedbackMediaHelp-general" class="form-text text-muted">Foto JPG/PNG/WebP maks. 1 MB; video MP4/WebM/MOV maks. 2 MB.</small>
+          <img id="feedbackMediaImage-general" class="customer-feedback-preview" alt="Pratinjau foto pendukung" hidden>
+          <video id="feedbackMediaVideo-general" class="customer-feedback-preview" controls playsinline hidden></video>
           <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap mt-3"><small class="text-muted">Maksimal 2.000 karakter.</small><button type="submit" class="btn btn-maroon"><i class="bi bi-send me-1"></i>Kirim feedback</button></div>
         </form>
       </section>`,
@@ -470,7 +524,31 @@ const P = {
           <button type="button" class="btn auth-eye" aria-label="Tampilkan password" onclick="toggleAuthPassword('pw', this)"><i class="bi bi-eye"></i></button>
         </div>
         <button class="btn btn-maroon auth-submit mt-3" type="submit">Login</button>
+        <p class="text-center auth-switch mt-3"><a href="#/lupa-password" class="text-maroon text-decoration-none">Lupa password?</a></p>
         <p class="text-center auth-switch">Belum punya akun? <a href="#/daftar" class="text-maroon text-decoration-none">Daftar</a></p>
+      </form>
+    </div>
+  </section>`,
+
+    'lupa-password': () => `<section class="auth-card box3d">
+    <div class="auth-brand">
+      <img src="img/logo.png" alt="Logo cookies KU-KISS" class="auth-illustration">
+      <h2>KU-KISS</h2>
+    </div>
+    <div class="auth-form-wrap">
+      <h1 class="auth-title">Pulihkan Akun</h1>
+      <p class="text-muted">Masukkan username dan PIN pemulihan 6 digit Anda.</p>
+      <form onsubmit="doPasswordRecovery(event)" class="auth-form">
+        <label for="recoveryUsername" class="fw-medium">Username</label>
+        <input id="recoveryUsername" type="text" class="form-control auth-input" maxlength="50" autocomplete="username" required>
+        <label for="recoveryPin" class="fw-medium mt-3">PIN Pemulihan</label>
+        <input id="recoveryPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" class="form-control auth-input" autocomplete="off" required>
+        <label for="recoveryPassword" class="fw-medium mt-3">Password Baru</label>
+        <input id="recoveryPassword" type="password" minlength="10" maxlength="200" class="form-control auth-input" autocomplete="new-password" required>
+        <label for="recoveryPasswordConfirm" class="fw-medium mt-3">Ulangi Password Baru</label>
+        <input id="recoveryPasswordConfirm" type="password" minlength="10" maxlength="200" class="form-control auth-input" autocomplete="new-password" required>
+        <button class="btn btn-maroon auth-submit mt-3" type="submit">Atur Ulang Password</button>
+        <p class="text-center auth-switch"><a href="#/login" class="text-maroon text-decoration-none">Kembali ke Login</a></p>
       </form>
     </div>
   </section>`,
@@ -494,6 +572,11 @@ const P = {
         </div>
         <label for="regPhone" class="fw-medium mt-3">Nomor Handphone</label>
         <input id="regPhone" type="tel" class="form-control auth-input" placeholder="Masukkan Nomor Handphone" autocomplete="tel" required>
+        <label for="regRecoveryPin" class="fw-medium mt-3">PIN Pemulihan (6 digit)</label>
+        <input id="regRecoveryPin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" class="form-control auth-input" autocomplete="off" required>
+        <label for="regRecoveryPinConfirm" class="fw-medium mt-3">Ulangi PIN Pemulihan</label>
+        <input id="regRecoveryPinConfirm" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" class="form-control auth-input" autocomplete="off" required>
+        <p class="small text-muted mt-2">Simpan PIN ini dengan aman. PIN akan digunakan untuk memulihkan akun.</p>
         <button class="btn btn-maroon auth-submit mt-3" type="submit">Daftar</button>
         <p class="text-center auth-switch">Sudah punya akun? <a href="#/login" class="text-maroon text-decoration-none">Masuk</a></p>
       </form>
@@ -507,30 +590,69 @@ const P = {
                 : `<div class="box3d p-5 text-center"><h5>Silakan masuk terlebih dahulu.</h5><a href="#/login" class="btn btn-maroon mt-2">Masuk</a></div>`;
         }
         return `<div class="box3d profile-card">
-      <div class="profile-heading"><img src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="profile-avatar"><h4>${user.nama}</h4></div>
-      <form class="profile-body" onsubmit="saveProfile(event)">
-        <div class="profile-fields">
-          <div class="profile-edit-row">
-            <span class="profile-edit-label">Nama Lengkap</span>
-            <span class="profile-edit-value" id="profileNamaValue">${user.nama || '-'}</span>
-            <input class="form-control profile-edit-input" id="profileNama" value="${user.nama || ''}" required hidden>
-            <button type="button" class="btn btn-sm btn-outline-maroon profile-edit-button" onclick="editProfileField('Nama')">Edit</button>
+      <form class="profile-form" onsubmit="saveProfile(event)">
+        <header class="profile-hero">
+          <div class="profile-identity">
+            <img src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil ${user.nama}" class="profile-avatar">
+            <div class="profile-identity-copy">
+              <span class="profile-eyebrow">AKUN PELANGGAN</span>
+              <h1>${user.nama || 'Nama belum diatur'}</h1>
+              <span class="profile-username"><i class="bi bi-person"></i> ${user.username || '-'}</span>
+            </div>
           </div>
-          <div class="profile-edit-row">
-            <span class="profile-edit-label">Email</span>
-            <span class="profile-edit-value">${user.email}</span>
+          <div class="profile-edit-actions">
+            <button id="profileEditButton" class="btn btn-profile-edit" type="button" onclick="editProfile()"><i class="bi bi-pencil me-1"></i>Edit Profil</button>
+            <button id="profileCancelButton" class="btn btn-profile-cancel" type="button" onclick="cancelProfileEdit()" hidden>Batal</button>
+            <button id="profileSaveButton" class="btn btn-profile-save" type="submit" hidden><i class="bi bi-check2 me-1"></i>Simpan</button>
           </div>
-          <div class="profile-edit-row">
-            <span class="profile-edit-label">Nomor Handphone</span>
-            <span class="profile-edit-value" id="profileTeleponValue">${user.telepon || '-'}</span>
-            <input class="form-control profile-edit-input" id="profileTelepon" type="tel" value="${user.telepon || ''}" placeholder="Masukkan nomor handphone" hidden>
-            <button type="button" class="btn btn-sm btn-outline-maroon profile-edit-button" onclick="editProfileField('Telepon')">Edit</button>
-          </div>
+        </header>
+        <div class="profile-content">
+          <section class="profile-info-panel">
+            <div class="profile-panel-heading">
+              <div><span class="profile-eyebrow">DETAIL AKUN</span><h2>Informasi profil</h2><p>Kelola informasi yang digunakan pada akun Anda.</p></div>
+              <span class="profile-heading-icon"><i class="bi bi-person-vcard"></i></span>
+            </div>
+            <div class="profile-info-grid">
+              <label class="profile-info-item">
+                <span class="profile-info-label">Nama lengkap</span>
+                <span class="profile-info-value" id="profileNamaValue">${user.nama || '-'}</span>
+                <input class="form-control profile-edit-input" id="profileNama" value="${user.nama || ''}" autocomplete="name" placeholder="Masukkan nama lengkap" required hidden>
+              </label>
+              <div class="profile-info-item">
+                <span class="profile-info-label">Username</span>
+                <span class="profile-info-value">${user.username || '-'}</span>
+              </div>
+              <div class="profile-info-item">
+                <span class="profile-info-label">Email</span>
+                <span class="profile-info-value">${user.email || '-'}</span>
+                <span class="profile-info-note"><i class="bi bi-lock-fill me-1"></i>Email tidak dapat diubah</span>
+              </div>
+              <label class="profile-info-item">
+                <span class="profile-info-label">Nomor handphone</span>
+                <span class="profile-info-value" id="profileTeleponValue">${user.telepon || '-'}</span>
+                <input class="form-control profile-edit-input" id="profileTelepon" type="tel" value="${user.telepon || ''}" autocomplete="tel" placeholder="Masukkan nomor handphone" hidden>
+              </label>
+            </div>
+          </section>
+          <aside class="profile-side-panels">
+            <section class="profile-photo-panel">
+              <div class="profile-panel-heading compact">
+                <div><span class="profile-eyebrow">PERSONALISASI</span><h2>Foto profil</h2></div>
+                <span class="profile-heading-icon"><i class="bi bi-camera"></i></span>
+              </div>
+              <img id="profilePreview" src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Pratinjau foto profil" class="profile-photo-preview">
+              <p>Gunakan foto JPG, PNG, atau WebP (maks. 8 MB).</p>
+              <label class="btn btn-profile-photo"><i class="bi bi-upload me-2"></i>Ganti foto<input id="profileFoto" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="saveProfilePhoto(event)"></label>
+              ${user.foto ? '<button type="button" class="btn btn-profile-remove" onclick="removeProfilePhoto()"><i class="bi bi-trash3 me-1"></i>Hapus foto</button>' : ''}
+            </section>
+            <section class="profile-security-panel">
+              <span class="profile-security-icon"><i class="bi bi-shield-lock"></i></span>
+              <div><h2>Keamanan akun</h2><p>Perbarui kata sandi secara berkala untuk menjaga akun Anda.</p></div>
+              <button class="btn btn-profile-password" type="button" onclick="changePasswordDialog()">Ubah password<i class="bi bi-arrow-right ms-2"></i></button>
+            </section>
+          </aside>
         </div>
-        <div class="profile-photo"><img id="profilePreview" src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil"><label class="btn btn-sm btn-maroon">Ubah Foto<input id="profileFoto" type="file" accept="image/jpeg,image/png,image/webp" hidden onchange="saveProfilePhoto(event)"></label>${user.foto ? '<button type="button" class="btn btn-sm btn-outline-danger" onclick="removeProfilePhoto()">Hapus Foto</button>' : ''}</div>
-        <div class="text-end mt-4"><button id="profileSaveButton" class="btn btn-maroon" type="submit" hidden>Simpan Perubahan</button></div>
       </form>
-      <div class="text-end px-3 pb-3"><button class="btn btn-outline-maroon btn-sm" type="button" onclick="changePasswordDialog()">Ubah Password</button></div>
     </div>`;
     },
 };
