@@ -21,6 +21,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Pelanggan dapat mengirim satu kritik/saran untuk setiap pesanan yang selesai dan memiliki bukti pengiriman; pesanan yang sudah diberi feedback tidak dapat dipilih atau dikirim ulang.
 - Jika feedback melaporkan kerusakan barang yang diantar, pelanggan wajib melampirkan foto atau video bukti. Laporan kerusakan ditandai di dashboard admin.
 - Admin dapat mengelola produk dengan status Ready/Tidak ready tanpa menghapus data, batch PO, dan pesanan; melihat ringkasan pemasukan, pembayaran yang menunggu verifikasi, serta pengeluaran bulan ini; melihat laporan pemasukan/pengeluaran bulanan; dan melihat pemasukan lunas pada daftar Batch PO.
+- Halaman admin Resep menampilkan tabel komposisi untuk setiap produk dengan kolom nama bahan baku, jumlah, satuan (gr/ml/pcs), dan harga HET. Penyimpanan resep akan ditambahkan pada tahap berikutnya.
 - Dashboard admin menyediakan notifikasi pesanan masuk, pembatalan, dan kritik/saran; daftar pesanan, alasan penolakan pembayaran, bukti foto sebelum/sesudah pengiriman, halaman feedback beserta lampiran, pengelolaan bahan baku, dan laporan. Bahan baku serta catatan pengeluaran tersimpan di database; pengeluaran menyimpan relasi bahan baku dan snapshot namanya.
 - Satuan bahan baku disimpan di database. Catatan pengeluaran menyimpan jumlah dan satuan bahan, mengikuti satuan bahan baku, dan tidak dapat dipindahkan ke bahan lain atau mengubah satuan yang sudah memiliki riwayat. Pengeluaran baru dikaitkan ke batch PO yang sedang berlangsung; jika tidak ada batch aktif, pengeluaran tetap dicatat tanpa batch dan masuk ke laporan bulanan.
 - Data akun admin dan pelanggan tersimpan di tabel `pengguna` dengan role, bersama katalog, pesanan, feedback, lampiran privat, bahan baku, pengeluaran, serta status baca notifikasi melalui API PHP. Detail pesanan menyimpan snapshot nama dan harga produk saat checkout agar riwayat tidak berubah ketika katalog diperbarui. Notifikasi in-app dibatasi pada aplikasi (tanpa Web Push/WhatsApp); keranjang dan draf feedback tetap disimpan di browser.
@@ -35,7 +36,8 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Alasan penolakan pembayaran disimpan pada pesanan dan dikirim sebagai `payment_reason` pada respons API.
 - Alasan pembatalan pelanggan wajib dipilih atau ditulis, disimpan pada pesanan, dan ditampilkan kepada admin serta pelanggan.
 - Jika pesanan lunas dibatalkan, refund otomatis masuk status menunggu. Pelanggan dapat melihat status dan jumlah refund pada detail/riwayat pesanan; admin menandai refund selesai hanya setelah pengembalian dana manual benar-benar dilakukan. Refund selesai tidak lagi dihitung sebagai pemasukan.
-- Untuk database lama, buat backup terlebih dahulu lalu jalankan `database/schema.sql`. Skema akan mendeteksi tabel akun lama, memindahkan akun admin/pelanggan ke tabel `pengguna`, memetakan ulang relasi tanpa menghapus pesanan, menambahkan snapshot nama/harga pada detail pesanan, dan menambahkan kolom serta indeks hash bukti pembayaran. Hash bukti pada pesanan lama diisi otomatis saat checkout berikutnya. Pelanggan perlu login kembali setelah migrasi. Untuk detail lama, nama diisi dari katalog saat skema dijalankan dan harga diambil dari subtotal/jumlah karena snapshot nama sebelumnya belum tersedia. Database baru juga cukup dibuat dari `database/schema.sql`.
+- Untuk database lama, buat backup terlebih dahulu lalu jalankan `database/schema.sql`. Skema akan mendeteksi tabel akun lama, memindahkan akun admin/pelanggan ke tabel `pengguna`, memetakan ulang relasi tanpa menghapus pesanan, dan menambahkan snapshot nama/harga pada detail pesanan. Pelanggan perlu login kembali setelah migrasi. Untuk detail lama, nama diisi dari katalog saat skema dijalankan dan harga diambil dari subtotal/jumlah karena snapshot nama sebelumnya belum tersedia. Database baru juga cukup dibuat dari `database/schema.sql`.
+- Jika database sudah berjalan sebelum perubahan alur status delivery/pick-up, jalankan `database/migrations/20261204_order_status_steps.sql` pada database aplikasi yang sama. Pada Docker Compose, skrip init tidak berjalan ulang untuk volume PostgreSQL yang sudah ada; gunakan migrasi ini, bukan menghapus volume.
 - Untuk menambahkan tabel tarif ongkir dan mengisi tarif awal, jalankan `database/schema.sql` lalu `database/seed.sql`. Perubahan nominal selanjutnya dapat dilakukan pada tabel `wilayah_ongkir`.
 
 ## Persyaratan
@@ -77,6 +79,29 @@ Login admin menggunakan username; pelanggan menggunakan email.
 ## Menjalankan aplikasi lokal
 1. Jalankan `php -S 127.0.0.1:8000 router.php` dari folder proyek.
 2. Buka `http://127.0.0.1:8000`. Jangan membuka `index.html` langsung atau memakai server statis saja.
+
+## Deployment dengan Docker Compose
+
+Compose menjalankan Apache/PHP dan PostgreSQL bersama-sama. PostgreSQL menjalankan `database/schema.sql` lalu `database/seed.sql` saat volume database pertama kali dibuat. Compose membuat akun aplikasi terpisah dari superuser PostgreSQL; image aplikasi mengambil kredensial akun aplikasi dari environment. File `.env` tidak dimasukkan ke image atau Git.
+
+1. Buat file environment dan ganti kedua password placeholder dengan password acak yang kuat dan berbeda:
+   ```sh
+   cp .env.example .env
+   chmod 600 .env
+   ```
+2. Dari root repository, build dan jalankan layanan:
+   ```sh
+   docker compose up -d --build
+   docker compose ps
+   docker compose logs --tail=100 app db
+   ```
+3. Buat akun admin:
+   ```sh
+   docker compose exec app php scripts/create-admin.php
+   ```
+4. Aplikasi tersedia di `http://127.0.0.1:8080` pada server. Port hanya terikat ke loopback agar dapat diteruskan melalui reverse proxy HTTPS.
+
+Database dan unggahan disimpan pada named volumes. `docker compose down` menghentikan layanan tanpa menghapus data; **jangan** gunakan `docker compose down -v` kecuali memang ingin menghapus database dan unggahan. Skrip init SQL hanya berjalan otomatis saat volume PostgreSQL baru dibuat; perubahan skema berikutnya perlu backup dan migrasi yang direncanakan.
 
 ## Konfigurasi produksi
 - Gunakan akun database khusus aplikasi dengan hak akses minimum, bukan akun root.

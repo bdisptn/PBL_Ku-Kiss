@@ -55,10 +55,10 @@ async function render() {
         startAdminNotificationPolling();
         if (a === 'penjualan') {
             filterAdminOrders();
-            filterPurchaseRankings();
         }
         else if (a === 'bahan') filterIngredients();
         else if (adminSearchText) adminGlobalSearch(adminSearchText);
+        if (a === 'dashboard') filterPurchaseRankings();
     } else {
         if (r === 'notifikasi' && user?.role === 'customer' && !customerNotificationsLoaded) {
             root.innerHTML = site(

@@ -1072,7 +1072,9 @@ async function deleteIngredient(id) {
 async function nextStatus(id) {
     const order = orders.find(value => value.id === id);
     if (!order) return flash('Pesanan tidak ditemukan.');
-    const next = ST[ST.indexOf(order.status) + 1];
+    const steps = orderStatusSteps(order);
+    const current = normalizedOrderStatus(order);
+    const next = steps[steps.indexOf(current) + 1];
     if (!next) return;
     try {
         const result = await api('order-status', { method: 'POST', body: { id, status: next } });

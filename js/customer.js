@@ -58,7 +58,7 @@ function orderCancellationEligibility(order) {
         ? scheduledDate
         : new Date(scheduledDate.getTime() - 3 * 24 * 60 * 60 * 1000);
     if (!order.cancellation_deadline && isDateOnly) deadline.setHours(23, 59, 59, 999);
-    const active = !['Selesai', 'Dibatalkan'].includes(order.status);
+    const active = !['Pesanan telah diambil', 'Selesai', 'Dibatalkan'].includes(order.status);
     return { available: true, allowed: active && Date.now() <= deadline.getTime(), deadline };
 }
 
@@ -305,13 +305,38 @@ const P = {
         if (!pesanan)
             return `<div class="box3d p-5 text-center"><h5 class="text-maroon">Pesanan tidak ditemukan</h5><a href="#/menu" class="btn btn-maroon mt-2">Kembali ke Menu</a></div>`;
 
-        const statusIndex = pesanan.status === 'Dibatalkan' ? -1 : Math.max(0, ST.indexOf(pesanan.status));
         const ongkir = Number(pesanan.ongkir || 0);
         const subtotal = Number(pesanan.subtotal ?? pesanan.total - ongkir);
-        const delivery = pesanan.alamat !== 'Pick Up';
-        const statusLabel = delivery && pesanan.status === 'Siap Diambil' ? 'Siap Diantar' : pesanan.status;
+        const delivery = pesanan.fulfillment === 'delivery' || (pesanan.fulfillment !== 'pickup' && pesanan.alamat !== 'Pick Up');
+        const tahap = delivery
+            ? ['Menunggu verifikasi pembayaran', 'Disiapkan', 'Siap diantar', 'Sedang diantar', 'Telah diterima', 'Selesai']
+            : ['Verifikasi pembayaran', 'Disiapkan', 'Siap diambil', 'Pesanan telah diambil', 'Selesai'];
+        const deliveryStatusIndex = {
+            Diproses: 1,
+            Disiapkan: 1,
+            'Siap Diantar': 2,
+            'Sedang Diantar': 3,
+            'Telah Diterima': 4,
+            Selesai: 5,
+            'Siap Diambil': 2,
+        };
+        const pickupStatusIndex = {
+            Diproses: 1,
+            Disiapkan: 1,
+            'Siap Diambil': 2,
+            'Pesanan telah diambil': 3,
+            Selesai: 4,
+        };
+        const statusIndex = pesanan.status === 'Dibatalkan'
+            ? -1
+            : pesanan.payment_status !== 'Lunas'
+              ? 0
+              : (delivery ? deliveryStatusIndex : pickupStatusIndex)[pesanan.status] ?? 1;
+        const statusLabel = delivery
+            ? tahap[statusIndex] || pesanan.status
+            : tahap[statusIndex] || pesanan.status;
         const cancellation = orderCancellationEligibility(pesanan);
-        const canOfferCancellation = !['Selesai', 'Dibatalkan'].includes(pesanan.status);
+        const canOfferCancellation = !['Pesanan telah diambil', 'Selesai', 'Dibatalkan'].includes(pesanan.status);
         const cancellationControl = !canOfferCancellation
             ? ''
             : !cancellation.available
@@ -324,12 +349,6 @@ const P = {
         const feedbackMedia =
             typeof feedbackDraft === 'object' && feedbackDraft ? feedbackDraft.media || feedbackDraft.photo || '' : '';
         const feedbackIsVideo = feedbackMedia.startsWith('data:video/');
-        const tahap = [
-            'Makanan sedang disiapkan',
-            delivery ? 'Pesanan siap diantar' : 'Pesanan siap diambil',
-            'Makanan telah diterima pembeli',
-        ];
-
         return `<section class="order-page">
       <div class="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
         <h4 class="mb-0">Detail Pesanan #${pesanan.id}</h4>
@@ -355,7 +374,7 @@ const P = {
         </div>`
               : ''
       }
-      <ol class="order-progress" aria-label="Progres pesanan">
+      <ol class="order-progress" style="--progress-count: ${tahap.length}" aria-label="Progres pesanan">
         ${tahap
             .map(
                 (
@@ -387,7 +406,7 @@ const P = {
           pesanan.evidence_before_path || pesanan.evidence_after_path
               ? `<section class="box3d order-shipping-evidence mt-3"><h6 class="text-maroon">Bukti proses pesanan</h6><div class="order-evidence-gallery">
         ${pesanan.evidence_before_path ? `<figure class="order-evidence-card"><figcaption>Pesanan disiapkan</figcaption><img class="order-shipping-evidence-image" src="${customerOrderEvidenceUrl(pesanan.id, 'before')}" alt="Bukti pesanan ${pesanan.id} sebelum dikirim" loading="lazy"></figure>` : ''}
-        ${pesanan.evidence_after_path ? `<figure class="order-evidence-card"><figcaption>Pesanan selesai dikirim</figcaption><img class="order-shipping-evidence-image" src="${customerOrderEvidenceUrl(pesanan.id, 'after')}" alt="Bukti pesanan ${pesanan.id} setelah dikirim" loading="lazy"></figure>` : ''}
+        ${delivery && pesanan.evidence_after_path ? `<figure class="order-evidence-card"><figcaption>Pesanan selesai dikirim</figcaption><img class="order-shipping-evidence-image" src="${customerOrderEvidenceUrl(pesanan.id, 'after')}" alt="Bukti pesanan ${pesanan.id} setelah dikirim" loading="lazy"></figure>` : ''}
       </div></section>`
               : ''
       }

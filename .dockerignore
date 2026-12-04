@@ -1,0 +1,8 @@
+.git
+.env
+config/config.php
+koneksi/kredensial.php
+public/uploads/
+storage/evidence/
+storage/feedback/
+storage/payments/

@@ -150,7 +150,7 @@ function cancel_order(array $user): never
         if (!$order) {
             throw new ApiException('Pesanan tidak ditemukan.', 404);
         }
-        if (in_array($order['status'], ['Selesai', 'Dibatalkan'], true)) {
+        if (in_array($order['status'], ['Pesanan telah diambil', 'Selesai', 'Dibatalkan'], true)) {
             throw new ApiException('Pesanan ini tidak dapat dibatalkan.', 409);
         }
         $scheduledDate = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $order['scheduled_date']);
@@ -203,6 +203,7 @@ function save_order_evidence(): never
         $pdo->beginTransaction();
         $stmt = $pdo->prepare(
             'SELECT id_pelanggan AS customer_id, status_pesanan AS status,
+                    metode_pengambilan AS fulfillment,
                     status_pembayaran AS payment_status, ' . $column . ' AS old_path,
                     CASE WHEN EXISTS (
                         SELECT 1 FROM feedback WHERE id_pesanan = pesanan.id_pesanan
@@ -216,6 +217,9 @@ function save_order_evidence(): never
         }
         if ($order['status'] === 'Dibatalkan' || $order['payment_status'] === 'Ditolak') {
             throw new ApiException('Bukti proses tidak dapat diunggah untuk pesanan yang dibatalkan atau ditolak.', 409);
+        }
+        if ($stage === 'after' && $order['fulfillment'] === 'pickup') {
+            throw new ApiException('Bukti setelah dikirim tidak berlaku untuk pesanan pick-up.', 422);
         }
         $path = uploaded_image('image', 'storage/evidence', true, 1024 * 1024, 'Foto bukti wajib diunggah.');
         $pdo->prepare('UPDATE pesanan SET ' . $column . ' = ? WHERE id_pesanan = ?')->execute([$path, $id]);
@@ -262,11 +266,17 @@ function order_evidence(array $user): never
         json_response(['error' => 'Pesanan atau tahap bukti tidak valid.'], 422);
     }
     $column = $stage === 'before' ? 'bukti_sebelum_path' : 'bukti_sesudah_path';
-    $stmt = db()->prepare('SELECT id_pelanggan, ' . $column . ' AS image_path FROM pesanan WHERE id_pesanan = ?');
+    $stmt = db()->prepare(
+        'SELECT id_pelanggan, metode_pengambilan AS fulfillment, ' . $column . ' AS image_path
+         FROM pesanan WHERE id_pesanan = ?',
+    );
     $stmt->execute([$id]);
     $order = $stmt->fetch();
     if (!$order || ($user['role'] !== 'admin' && (int) $order['id_pelanggan'] !== (int) $user['id'])) {
         json_response(['error' => 'Bukti pesanan tidak ditemukan.'], 404);
+    }
+    if ($stage === 'after' && $order['fulfillment'] === 'pickup') {
+        json_response(['error' => 'Bukti setelah dikirim tidak berlaku untuk pesanan pick-up.'], 404);
     }
     $path = (string) $order['image_path'];
     if (!preg_match('#^storage/evidence/[a-f0-9]{40}\.(jpg|png|webp)$#', $path)) {
@@ -536,7 +546,10 @@ function update_order(string $action, array $user): never
         $stmt = $pdo->prepare(
             'SELECT id_pesanan AS id, id_pelanggan AS customer_id,
               status_pembayaran AS payment_status,
-              status_pesanan AS status, status_refund AS refund_status
+              status_pesanan AS status, status_refund AS refund_status,
+              metode_pengambilan AS fulfillment,
+              bukti_sebelum_path AS evidence_before_path,
+              bukti_sesudah_path AS evidence_after_path
        FROM pesanan WHERE id_pesanan = ? FOR UPDATE',
         );
         $stmt->execute([$id]);
@@ -610,9 +623,36 @@ function update_order(string $action, array $user): never
             if ($order['payment_status'] !== 'Lunas') {
                 throw new ApiException('Status pesanan hanya bisa diubah setelah pembayaran diverifikasi.', 409);
             }
-            $next = ['Diproses' => 'Siap Diambil', 'Siap Diambil' => 'Selesai'];
-            if (!isset($next[$order['status']]) || $data['status'] !== $next[$order['status']]) {
+            $currentStatus = $order['status'];
+            if ($order['fulfillment'] === 'delivery' && $currentStatus === 'Siap Diambil') {
+                $currentStatus = 'Siap Diantar';
+            }
+            $next = $order['fulfillment'] === 'delivery'
+                ? [
+                    'Diproses' => 'Disiapkan',
+                    'Disiapkan' => 'Siap Diantar',
+                    'Siap Diantar' => 'Sedang Diantar',
+                    'Sedang Diantar' => 'Telah Diterima',
+                    'Telah Diterima' => 'Selesai',
+                    'Siap Diambil' => 'Sedang Diantar',
+                ]
+                : [
+                    'Diproses' => 'Disiapkan',
+                    'Disiapkan' => 'Siap Diambil',
+                    'Siap Diambil' => 'Pesanan telah diambil',
+                    'Pesanan telah diambil' => 'Selesai',
+                ];
+            if (!isset($next[$currentStatus]) || $data['status'] !== $next[$currentStatus]) {
                 throw new ApiException('Perubahan status pesanan tidak valid.', 422);
+            }
+            $requiresFinalEvidence = $order['fulfillment'] === 'delivery'
+                ? in_array($data['status'], ['Telah Diterima', 'Selesai'], true)
+                : $data['status'] === 'Pesanan telah diambil';
+            if ($requiresFinalEvidence && empty($order['evidence_before_path'])) {
+                throw new ApiException('Unggah bukti sebelum dikirim sebelum melanjutkan status pesanan.', 409);
+            }
+            if ($requiresFinalEvidence && $order['fulfillment'] === 'delivery' && empty($order['evidence_after_path'])) {
+                throw new ApiException('Unggah bukti setelah dikirim sebelum melanjutkan status pesanan.', 409);
             }
             $pdo->prepare('UPDATE pesanan SET status_pesanan = ?, id_admin = ? WHERE id_pesanan = ?')->execute([
                 $data['status'],

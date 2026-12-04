@@ -1585,8 +1585,8 @@ body.admin-menu-open {
 
 .order-progress {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-width: 470px;
+    grid-template-columns: repeat(var(--progress-count, 3), minmax(0, 1fr));
+    max-width: 720px;
     margin: 0 auto 28px;
     padding: 0;
     list-style: none;
