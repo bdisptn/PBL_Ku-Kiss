@@ -29,7 +29,8 @@ WORKDIR /var/www/html
 
 COPY . /var/www/html/
 
-RUN mkdir -p \
+RUN cp /var/www/html/config/config.example.php /var/www/html/config/config.php \
+    && mkdir -p \
         /var/www/html/storage/evidence \
         /var/www/html/storage/feedback \
         /var/www/html/storage/payments \

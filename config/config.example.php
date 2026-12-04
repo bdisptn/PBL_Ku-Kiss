@@ -2,10 +2,10 @@
 return [
     'database' => [
         'driver' => 'pgsql',
-        'host' => '127.0.0.1',
-        'port' => 5432,
-        'name' => 'Ku_Kiss',
-        'user' => 'kukiss_app',
-        'password' => 'CHANGE_ME',
+        'host' => getenv('DB_HOST') ?: '127.0.0.1',
+        'port' => (int) (getenv('DB_PORT') ?: '5432'),
+        'name' => getenv('DB_NAME') ?: 'Ku_Kiss',
+        'user' => getenv('DB_USER') ?: 'kukiss_app',
+        'password' => getenv('DB_PASSWORD') ?: 'CHANGE_ME',
     ],
 ];

@@ -1,4 +1,5 @@
 # Kredensial lokal, jangan di-commit
+.env
 config/config.php
 koneksi/kredensial.php
 
