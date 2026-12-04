@@ -6,6 +6,7 @@ function admin_summary(array $admin): array
     $expenses = db()
         ->query(
             'SELECT id_pengeluaran AS id, id_batch AS batch_id, id_bahan AS ingredient_id,
+            jenis_pengeluaran AS type, is_belanja_rekap AS batch_purchase,
             tanggal_pengeluaran AS expense_date,
             COALESCE(keterangan, \'\') AS description, total_pengeluaran AS amount,
             jumlah_bahan AS quantity, satuan_bahan AS unit
@@ -46,8 +47,9 @@ function admin_summary(array $admin): array
     foreach ($expenses as &$expense) {
         $expense['id'] = (int) $expense['id'];
         $expense['ingredient_id'] = $expense['ingredient_id'] === null ? null : (int) $expense['ingredient_id'];
-        $expense['amount'] = (int) $expense['amount'];
+        $expense['amount'] = (float) $expense['amount'];
         $expense['quantity'] = $expense['quantity'] === null ? null : (float) $expense['quantity'];
+        $expense['batch_purchase'] = filter_var($expense['batch_purchase'], FILTER_VALIDATE_BOOLEAN);
     }
     unset($expense);
     return [
@@ -56,6 +58,7 @@ function admin_summary(array $admin): array
         'products' => $products,
         'categories' => category_list(),
         'ingredients' => ingredient_list(),
+        'recipes' => recipe_list(),
         'batches' => batch_list(),
         'batch_product_recap' => batch_product_recap(),
         'feedback' => $feedback,

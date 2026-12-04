@@ -95,66 +95,86 @@ function save_category(): never
     json_response(['message' => 'Kategori berhasil disimpan.']);
 }
 
-// Menyimpan pengeluaran dengan kuantitas dan satuan yang sesuai dengan bahan baku.
+// Menyimpan biaya bahan baku maupun pengeluaran operasional lainnya.
 function save_expense(): never
 {
     csrf_check();
     $data = request_data();
     $id = positive_int($data['id'] ?? 0, 'ID pengeluaran');
+    $type = $data['type'] ?? null;
+    $allowedTypes = ['Operasional', 'Tenaga Kerja', 'Bahan Baku', 'Dana Darurat'];
+    if (!is_string($type) || !in_array($type, $allowedTypes, true)) {
+        json_response(['error' => 'Pilih jenis pengeluaran yang valid.'], 422);
+    }
     $date = valid_text($data['expense_date'] ?? '', 'Tanggal', 10);
     $parsed = DateTime::createFromFormat('!Y-m-d', $date);
     if (!$parsed || $parsed->format('Y-m-d') !== $date) {
         json_response(['error' => 'Tanggal pengeluaran tidak valid.'], 422);
-    }
-    $ingredientId = positive_int($data['ingredient_id'] ?? null, 'Bahan baku');
-    if ($ingredientId < 1) {
-        json_response(['error' => 'Pilih bahan baku yang terdaftar.'], 422);
-    }
-    $unit = $data['unit'] ?? null;
-    if (!is_string($unit) || !in_array($unit, ['gram', 'pcs', 'ml'], true)) {
-        json_response(['error' => 'Pilih satuan bahan baku yang valid.'], 422);
-    }
-    $quantityValue = $data['quantity'] ?? null;
-    if (!is_int($quantityValue) && !is_float($quantityValue) && !is_string($quantityValue)) {
-        json_response(['error' => 'Jumlah bahan tidak valid.'], 422);
-    }
-    $quantityString = trim((string) $quantityValue);
-    if (!preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,2})?$/D', $quantityString)) {
-        json_response(['error' => 'Jumlah bahan harus lebih dari nol dan maksimal dua angka desimal.'], 422);
-    }
-    $quantity = (float) $quantityString;
-    if (!is_finite($quantity) || $quantity <= 0 || ($unit === 'pcs' && floor($quantity) !== $quantity)) {
-        json_response(['error' => 'Jumlah pcs harus bilangan bulat dan semua jumlah harus lebih dari nol.'], 422);
     }
     $amount = positive_int($data['amount'] ?? null, 'Jumlah');
     if ($amount < 1) {
         json_response(['error' => 'Jumlah pengeluaran harus lebih dari nol.'], 422);
     }
 
+    $ingredientId = null;
+    $quantityString = null;
+    $unit = null;
+    $description = '';
+    if ($type === 'Bahan Baku') {
+        $ingredientId = positive_int($data['ingredient_id'] ?? null, 'Bahan baku');
+        if ($ingredientId < 1) {
+            json_response(['error' => 'Pilih bahan baku yang terdaftar.'], 422);
+        }
+        $unit = $data['unit'] ?? null;
+        if (!is_string($unit) || !in_array($unit, ['gram', 'pcs', 'ml'], true)) {
+            json_response(['error' => 'Pilih satuan bahan baku yang valid.'], 422);
+        }
+        $quantityValue = $data['quantity'] ?? null;
+        if (!is_int($quantityValue) && !is_float($quantityValue) && !is_string($quantityValue)) {
+            json_response(['error' => 'Jumlah bahan tidak valid.'], 422);
+        }
+        $quantityString = trim((string) $quantityValue);
+        if (!preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,4})?$/D', $quantityString)) {
+            json_response(['error' => 'Jumlah bahan harus lebih dari nol dan maksimal empat angka desimal.'], 422);
+        }
+        $quantity = (float) $quantityString;
+        if (!is_finite($quantity) || $quantity <= 0 || ($unit === 'pcs' && floor($quantity) !== $quantity)) {
+            json_response(['error' => 'Jumlah pcs harus bilangan bulat dan semua jumlah harus lebih dari nol.'], 422);
+        }
+    } else {
+        $description = valid_text($data['description'] ?? '', 'Keterangan pengeluaran', 150);
+    }
+
     $pdo = db();
     $pdo->beginTransaction();
     try {
-        $ingredientStmt = $pdo->prepare(
-            'SELECT nama_bahan AS name, satuan AS unit FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
-        );
-        $ingredientStmt->execute([$ingredientId]);
-        $ingredient = $ingredientStmt->fetch();
-        if (!$ingredient) {
-            throw new ApiException('Bahan baku tidak ditemukan.', 404);
-        }
-        if ($ingredient['unit'] !== null && $ingredient['unit'] !== $unit) {
-            throw new ApiException('Satuan pengeluaran harus sama dengan satuan pada bahan baku.', 409);
-        }
-        if ($ingredient['unit'] === null) {
-            $pdo->prepare('UPDATE bahan_baku SET satuan = ? WHERE id_bahan = ?')->execute([$unit, $ingredientId]);
-            $pdo->prepare(
-                'UPDATE pengeluaran SET satuan_bahan = ? WHERE id_bahan = ? AND satuan_bahan IS NULL',
-            )->execute([$unit, $ingredientId]);
+        $ingredient = null;
+        if ($type === 'Bahan Baku') {
+            $ingredientStmt = $pdo->prepare(
+                'SELECT nama_bahan AS name, satuan AS unit FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
+            );
+            $ingredientStmt->execute([$ingredientId]);
+            $ingredient = $ingredientStmt->fetch();
+            if (!$ingredient) {
+                throw new ApiException('Bahan baku tidak ditemukan.', 404);
+            }
+            if ($ingredient['unit'] !== null && $ingredient['unit'] !== $unit) {
+                throw new ApiException('Satuan pengeluaran harus sama dengan satuan pada bahan baku.', 409);
+            }
+            if ($ingredient['unit'] === null) {
+                $pdo->prepare('UPDATE bahan_baku SET satuan = ? WHERE id_bahan = ?')->execute([$unit, $ingredientId]);
+                $pdo->prepare(
+                    'UPDATE pengeluaran SET satuan_bahan = ? WHERE id_bahan = ? AND satuan_bahan IS NULL',
+                )->execute([$unit, $ingredientId]);
+            }
+            $description = $ingredient['name'];
         }
 
         if ($id > 0) {
             $existingStmt = $pdo->prepare(
-                'SELECT id_bahan AS ingredient_id, satuan_bahan AS unit
+                'SELECT id_bahan AS ingredient_id, satuan_bahan AS unit,
+                        jenis_pengeluaran AS type,
+                        CASE WHEN is_belanja_rekap IS TRUE THEN 1 ELSE 0 END AS batch_purchase
                  FROM pengeluaran WHERE id_pengeluaran = ? FOR UPDATE',
             );
             $existingStmt->execute([$id]);
@@ -162,19 +182,27 @@ function save_expense(): never
             if (!$existing) {
                 throw new ApiException('Catatan pengeluaran tidak ditemukan.', 404);
             }
-            if ($existing['ingredient_id'] !== null && (int) $existing['ingredient_id'] !== $ingredientId) {
-                throw new ApiException('Bahan baku pada catatan pengeluaran tidak dapat diganti.', 409);
+            if ((int) $existing['batch_purchase'] === 1) {
+                throw new ApiException('Catatan yang dibuat dari rekap belanja tidak dapat diedit.', 409);
             }
-            if ($existing['unit'] !== null && $existing['unit'] !== $unit) {
-                throw new ApiException('Satuan catatan lama tidak sesuai dengan satuan bahan baku.', 409);
+            if ($existing['type'] !== $type) {
+                throw new ApiException('Jenis pengeluaran yang sudah dicatat tidak dapat diubah.', 409);
+            }
+            if ($type === 'Bahan Baku') {
+                if ($existing['ingredient_id'] !== null && (int) $existing['ingredient_id'] !== $ingredientId) {
+                    throw new ApiException('Bahan baku pada catatan pengeluaran tidak dapat diganti.', 409);
+                }
+                if ($existing['unit'] !== null && $existing['unit'] !== $unit) {
+                    throw new ApiException('Satuan catatan lama tidak sesuai dengan satuan bahan baku.', 409);
+                }
             }
             $stmt = $pdo->prepare(
                 'UPDATE pengeluaran
-                 SET id_bahan = ?, tanggal_pengeluaran = ?, keterangan = ?, total_pengeluaran = ?,
-                     jumlah_bahan = ?, satuan_bahan = ?
+                 SET id_bahan = ?, jenis_pengeluaran = ?, tanggal_pengeluaran = ?, keterangan = ?,
+                     total_pengeluaran = ?, jumlah_bahan = ?, satuan_bahan = ?
                  WHERE id_pengeluaran = ?',
             );
-            $stmt->execute([$ingredientId, $date, $ingredient['name'], $amount, $quantityString, $unit, $id]);
+            $stmt->execute([$ingredientId, $type, $date, $description, $amount, $quantityString, $unit, $id]);
             $expenseId = $id;
         } else {
             $batchStmt = $pdo->query(
@@ -189,16 +217,18 @@ function save_expense(): never
             $batchId = $batchId === false ? null : (int) $batchId;
             $stmt = $pdo->prepare(
                 'INSERT INTO pengeluaran
-                    (id_batch, id_bahan, tanggal_pengeluaran, keterangan, total_pengeluaran, jumlah_bahan, satuan_bahan)
-                 VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id_pengeluaran',
+                    (id_batch, id_bahan, jenis_pengeluaran, tanggal_pengeluaran, keterangan,
+                     total_pengeluaran, jumlah_bahan, satuan_bahan)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id_pengeluaran',
             );
             $stmt->bindValue(1, $batchId, $batchId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
-            $stmt->bindValue(2, $ingredientId, PDO::PARAM_INT);
-            $stmt->bindValue(3, $date, PDO::PARAM_STR);
-            $stmt->bindValue(4, $ingredient['name'], PDO::PARAM_STR);
-            $stmt->bindValue(5, $amount, PDO::PARAM_INT);
-            $stmt->bindValue(6, $quantityString, PDO::PARAM_STR);
-            $stmt->bindValue(7, $unit, PDO::PARAM_STR);
+            $stmt->bindValue(2, $ingredientId, $ingredientId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+            $stmt->bindValue(3, $type, PDO::PARAM_STR);
+            $stmt->bindValue(4, $date, PDO::PARAM_STR);
+            $stmt->bindValue(5, $description, PDO::PARAM_STR);
+            $stmt->bindValue(6, $amount, PDO::PARAM_INT);
+            $stmt->bindValue(7, $quantityString, $quantityString === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
+            $stmt->bindValue(8, $unit, $unit === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $stmt->execute();
             $expenseId = (int) $stmt->fetchColumn();
         }
@@ -230,6 +260,22 @@ function delete_record(string $resource): never
         'ingredient' => ['bahan_baku', 'id_bahan'],
         default => json_response(['error' => 'Aksi tidak ditemukan.'], 404),
     };
+    if ($resource === 'expense') {
+        $batchPurchase = db()->prepare(
+            'SELECT 1 FROM pengeluaran WHERE id_pengeluaran = ? AND is_belanja_rekap IS TRUE',
+        );
+        $batchPurchase->execute([$id]);
+        if ($batchPurchase->fetchColumn()) {
+            throw new ApiException('Catatan hasil Belanja sekarang tidak dapat dihapus.', 409);
+        }
+    }
+    if ($resource === 'ingredient') {
+        $recipeUsage = db()->prepare('SELECT 1 FROM detail_resep WHERE id_bahan = ? LIMIT 1');
+        $recipeUsage->execute([$id]);
+        if ($recipeUsage->fetchColumn()) {
+            throw new ApiException('Bahan baku masih digunakan dalam resep. Hapus atau ubah resep terlebih dahulu.', 409);
+        }
+    }
     [$tableName, $idColumn] = $table;
     $stmt = db()->prepare("DELETE FROM $tableName WHERE $idColumn = ?");
     $stmt->execute([$id]);
@@ -268,8 +314,12 @@ function save_ingredient(): never
             if ($existing['unit'] !== null && $existing['unit'] !== $unit) {
                 $hasExpenses = $pdo->prepare('SELECT 1 FROM pengeluaran WHERE id_bahan = ? LIMIT 1');
                 $hasExpenses->execute([$id]);
-                if ($hasExpenses->fetchColumn()) {
-                    throw new ApiException('Satuan tidak dapat diubah setelah bahan memiliki catatan pengeluaran.', 409);
+                $hasRecipes = $pdo->prepare(
+                    'SELECT 1 FROM detail_resep WHERE id_bahan = ? LIMIT 1',
+                );
+                $hasRecipes->execute([$id]);
+                if ($hasExpenses->fetchColumn() || $hasRecipes->fetchColumn()) {
+                    throw new ApiException('Satuan tidak dapat diubah setelah bahan memiliki catatan pengeluaran atau resep.', 409);
                 }
             }
             $historyStmt = $pdo->prepare(
@@ -307,4 +357,135 @@ function save_ingredient(): never
         throw $error;
     }
     json_response(['message' => 'Bahan baku berhasil disimpan.']);
+}
+
+// Menyimpan komposisi resep satu batch dan jumlah cookies hasilnya.
+function save_recipe(): never
+{
+    csrf_check();
+    $data = request_data();
+    $productId = positive_int($data['product_id'] ?? null, 'Produk');
+    $yieldCount = positive_int($data['yield_count'] ?? null, 'Hasil cookies', 100000);
+    $items = $data['ingredients'] ?? null;
+    if ($productId < 1 || $yieldCount < 1 || !is_array($items) || !array_is_list($items) || count($items) < 1 || count($items) > 100) {
+        json_response(['error' => 'Data resep tidak valid. Tambahkan 1 sampai 100 bahan dan jumlah hasil yang valid.'], 422);
+    }
+
+    $validatedItems = [];
+    $seen = [];
+    foreach ($items as $item) {
+        if (!is_array($item)) {
+            json_response(['error' => 'Komposisi resep tidak valid.'], 422);
+        }
+        $ingredientId = positive_int($item['ingredient_id'] ?? null, 'Bahan baku');
+        $unit = $item['unit'] ?? null;
+        $quantityValue = $item['quantity'] ?? null;
+        $costValue = $item['batch_cost'] ?? null;
+        if (
+            $ingredientId < 1 ||
+            isset($seen[$ingredientId]) ||
+            !is_string($unit) ||
+            !in_array($unit, ['gram', 'pcs', 'ml'], true) ||
+            (!is_int($quantityValue) && !is_float($quantityValue) && !is_string($quantityValue)) ||
+            (!is_int($costValue) && !is_float($costValue) && !is_string($costValue))
+        ) {
+            json_response(['error' => 'Bahan, jumlah, atau harga resep tidak valid.'], 422);
+        }
+        $quantityString = trim((string) $quantityValue);
+        $costString = trim((string) $costValue);
+        if (
+            !preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,2})?$/D', $quantityString) ||
+            !preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,2})?$/D', $costString)
+        ) {
+            json_response(['error' => 'Jumlah dan harga bahan maksimal dua angka desimal.'], 422);
+        }
+        $quantity = (float) $quantityString;
+        if (!is_finite($quantity) || $quantity <= 0 || ($unit === 'pcs' && floor($quantity) !== $quantity)) {
+            json_response(['error' => 'Jumlah bahan harus lebih dari nol; jumlah pcs harus bilangan bulat.'], 422);
+        }
+        $seen[$ingredientId] = true;
+        $validatedItems[] = [
+            'ingredient_id' => $ingredientId,
+            'quantity' => $quantityString,
+            'batch_cost' => $costString,
+            'unit' => $unit,
+        ];
+    }
+    usort($validatedItems, static fn(array $left, array $right): int => $left['ingredient_id'] <=> $right['ingredient_id']);
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $productStmt = $pdo->prepare('SELECT 1 FROM produk WHERE id_produk = ? FOR UPDATE');
+        $productStmt->execute([$productId]);
+        if (!$productStmt->fetchColumn()) {
+            throw new ApiException('Produk tidak ditemukan.', 404);
+        }
+
+        $ingredientStmt = $pdo->prepare('SELECT satuan AS unit FROM bahan_baku WHERE id_bahan = ? FOR UPDATE');
+        $expenseUnitsStmt = $pdo->prepare(
+            'SELECT satuan_bahan FROM pengeluaran WHERE id_bahan = ? AND satuan_bahan IS NOT NULL',
+        );
+        $setIngredientUnit = $pdo->prepare('UPDATE bahan_baku SET satuan = ? WHERE id_bahan = ?');
+        $setLegacyExpenseUnits = $pdo->prepare(
+            'UPDATE pengeluaran SET satuan_bahan = ? WHERE id_bahan = ? AND satuan_bahan IS NULL',
+        );
+        foreach ($validatedItems as $item) {
+            $ingredientStmt->execute([$item['ingredient_id']]);
+            $ingredient = $ingredientStmt->fetch();
+            if (!$ingredient) {
+                throw new ApiException('Bahan baku tidak ditemukan.', 404);
+            }
+            if ($ingredient['unit'] !== null && $ingredient['unit'] !== $item['unit']) {
+                throw new ApiException('Satuan resep harus sama dengan satuan pada bahan baku.', 409);
+            }
+            $expenseUnitsStmt->execute([$item['ingredient_id']]);
+            foreach ($expenseUnitsStmt->fetchAll(PDO::FETCH_COLUMN) as $expenseUnit) {
+                if ($expenseUnit !== $item['unit']) {
+                    throw new ApiException('Satuan resep tidak sesuai dengan riwayat pengeluaran bahan.', 409);
+                }
+            }
+            if ($ingredient['unit'] === null) {
+                $setIngredientUnit->execute([$item['unit'], $item['ingredient_id']]);
+                $setLegacyExpenseUnits->execute([$item['unit'], $item['ingredient_id']]);
+            }
+        }
+
+        $recipeStmt = $pdo->prepare(
+            'INSERT INTO resep_produk (id_produk, hasil_cookie, is_dummy)
+             VALUES (?, ?, FALSE)
+             ON CONFLICT (id_produk) DO UPDATE
+             SET hasil_cookie = EXCLUDED.hasil_cookie, is_dummy = FALSE
+             RETURNING id_resep',
+        );
+        $recipeStmt->execute([$productId, $yieldCount]);
+        $recipeId = (int) $recipeStmt->fetchColumn();
+        $pdo->prepare('DELETE FROM detail_resep WHERE id_resep = ?')->execute([$recipeId]);
+        $insert = $pdo->prepare(
+            'INSERT INTO detail_resep (id_resep, id_bahan, jumlah_bahan, harga_bahan) VALUES (?, ?, ?, ?)',
+        );
+        foreach ($validatedItems as $item) {
+            $insert->execute([$recipeId, $item['ingredient_id'], $item['quantity'], $item['batch_cost']]);
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+
+    json_response(['message' => 'Resep berhasil disimpan.']);
+}
+
+// Menghapus resep dan seluruh detail komposisi satu produk.
+function delete_recipe(): never
+{
+    csrf_check();
+    $productId = positive_int(request_data()['product_id'] ?? null, 'Produk');
+    if ($productId < 1) {
+        json_response(['error' => 'Produk tidak valid.'], 422);
+    }
+    db()->prepare('DELETE FROM resep_produk WHERE id_produk = ?')->execute([$productId]);
+    json_response(['message' => 'Resep berhasil dihapus.']);
 }
