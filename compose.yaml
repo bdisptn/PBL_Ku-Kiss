@@ -37,7 +37,7 @@ services:
       DB_USER: ${APP_DB_USER:-kukiss_app}
       DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in .env}
     ports:
-      - "127.0.0.1:8080:80"
+      - "8081:80"
     volumes:
       - app_storage:/var/www/html/storage
       - app_uploads:/var/www/html/public/uploads
