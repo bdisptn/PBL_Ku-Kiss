@@ -77,6 +77,35 @@ Login admin menggunakan username; pelanggan menggunakan email.
 1. Jalankan `php -S 127.0.0.1:8000 router.php` dari folder proyek.
 2. Buka `http://127.0.0.1:8000`. Jangan membuka `index.html` langsung atau memakai server statis saja.
 
+## Deployment dengan Docker
+
+Dockerfile membangun image Apache dan PHP 8.3 untuk aplikasi web/API. PostgreSQL dijalankan terpisah; image tidak menyimpan kredensial database maupun berkas unggahan lokal.
+
+1. Siapkan `config/config.php` dari template, lalu isi kredensial database:
+   ```sh
+   cp config/config.example.php config/config.php
+   ```
+   Jika PostgreSQL berjalan di container atau host lain, ubah `database.host` ke hostname/IP yang bisa dijangkau dari container aplikasi. Jangan gunakan `127.0.0.1` untuk database di container terpisah.
+2. Pastikan database sudah dibuat dan skema serta data awal sudah diterapkan sesuai bagian setup database di atas.
+3. Siapkan direktori unggahan, lalu beri akses tulis kepada user Apache di container (UID 33):
+   ```sh
+   mkdir -p storage/evidence storage/feedback storage/payments public/uploads
+   sudo chown -R 33:33 storage public/uploads
+   ```
+4. Build dan jalankan aplikasi dari root repository:
+   ```sh
+   docker build -t ku-kiss:latest .
+   docker run -d \
+     --name ku-kiss \
+     --restart unless-stopped \
+     -p 127.0.0.1:8080:80 \
+     --mount type=bind,src="$(pwd)/config/config.php",dst=/var/www/html/config/config.php,readonly \
+     --mount type=bind,src="$(pwd)/storage",dst=/var/www/html/storage \
+     --mount type=bind,src="$(pwd)/public/uploads",dst=/var/www/html/public/uploads \
+     ku-kiss:latest
+   ```
+   Akses lokal server melalui `http://127.0.0.1:8080`. Port dipasang ke loopback agar bisa diteruskan melalui reverse proxy HTTPS; jangan membuka login/pendaftaran publik sebelum domain dan HTTPS siap.
+
 ## Konfigurasi produksi
 - Gunakan akun database khusus aplikasi dengan hak akses minimum, bukan akun root.
 - Sajikan aplikasi melalui HTTPS dan lindungi `config/` serta `storage/` di web server.
