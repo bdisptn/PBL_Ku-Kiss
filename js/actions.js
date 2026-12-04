@@ -57,6 +57,7 @@ function toCheckout() {
     if (!cart.some(c => c.pick)) return flash('Pilih produk dulu');
     if (!user) {
         flash('Silakan masuk dulu');
+        savePostLoginDestination('#/keranjang');
         return (location.hash = '#/login');
     }
     location.hash = '#/checkout';
@@ -313,8 +314,10 @@ async function doLogin(event) {
         customerNotificationsRequest = null;
         adminDataLoaded = false;
         ordersLoaded = false;
-        location.hash = user.role === 'admin' ? '#/admin/dashboard' : '#/';
-        if (location.hash === (user.role === 'admin' ? '#/admin/dashboard' : '#/')) await render();
+        const destination = takePostLoginDestination(user.role);
+        const target = destination || (user.role === 'admin' ? '#/admin/dashboard' : '#/');
+        if (location.hash === target) await render();
+        else location.hash = target;
     } catch (error) {
         flash(error.message);
         button.disabled = false;
@@ -348,7 +351,7 @@ async function doRegister(event) {
         customerNotificationsRequest = null;
         ordersLoaded = false;
         flash(`Pendaftaran berhasil. Username Anda: ${user.username}`);
-        location.hash = '#/';
+        location.hash = takePostLoginDestination('customer') || '#/';
     } catch (error) {
         flash(error.message);
         button.disabled = false;

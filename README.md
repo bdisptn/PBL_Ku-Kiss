@@ -16,6 +16,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 
 ## Fitur
 - Pelanggan dapat mendaftar/login, melihat katalog, berbelanja, mengunggah bukti pembayaran, serta melihat riwayat dan progres pesanan.
+- Bukti pembayaran yang isi filenya sama dengan bukti pada pesanan terdahulu ditolak otomatis, termasuk pada pesanan yang sudah ditolak atau dibatalkan.
 - Pelanggan membuat PIN pemulihan 6 digit saat registrasi dan dapat memulihkan password dengan username + PIN tanpa email atau akun Google. Setelah lima verifikasi PIN gagal, pemulihan dikunci sementara selama 15 menit.
 - Pelanggan dapat mengirim satu kritik/saran untuk setiap pesanan yang selesai dan memiliki bukti pengiriman; pesanan yang sudah diberi feedback tidak dapat dipilih atau dikirim ulang.
 - Jika feedback melaporkan kerusakan barang yang diantar, pelanggan wajib melampirkan foto atau video bukti. Laporan kerusakan ditandai di dashboard admin.

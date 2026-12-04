@@ -38,7 +38,7 @@ ${
         : ''
 }
 ${user?.role !== 'admin' ? `<li><a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
-<li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
+<li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login" onclick="savePostLoginDestination(location.hash)"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
 </ul></div></div></nav>`;
 };
 const foot =

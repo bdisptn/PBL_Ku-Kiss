@@ -14,6 +14,15 @@ const toggleAuthPassword = (id, button) => {
 const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID') + ',00';
 const load = (k, d) => JSON.parse(localStorage.getItem(k) || 'null') || d,
     save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const POST_LOGIN_DESTINATION_KEY = 'postLoginDestination';
+const savePostLoginDestination = destination => {
+    if (destination === '#/keranjang') sessionStorage.setItem(POST_LOGIN_DESTINATION_KEY, destination);
+};
+const takePostLoginDestination = role => {
+    const destination = sessionStorage.getItem(POST_LOGIN_DESTINATION_KEY);
+    sessionStorage.removeItem(POST_LOGIN_DESTINATION_KEY);
+    return role === 'customer' && destination === '#/keranjang' ? destination : null;
+};
 const escapeHTML = value =>
     String(value ?? '').replace(
         /[&<>"']/g,
