@@ -110,7 +110,7 @@ function order_list(?int $customerId): array
                  o.alasan_pembatalan AS cancellation_reason,
                  CASE WHEN o.alasan_pembatalan IS NOT NULL THEN 'customer' ELSE '' END AS cancelled_by,
                  o.bukti_sebelum_path AS evidence_before_path,
-                 o.bukti_sesudah_path AS evidence_after_path,
+                 CASE WHEN o.metode_pengambilan = 'delivery' THEN o.bukti_sesudah_path END AS evidence_after_path,
                  CASE WHEN EXISTS (
                    SELECT 1 FROM feedback f WHERE f.id_pesanan = o.id_pesanan
                  ) THEN 1 ELSE 0 END AS has_feedback,

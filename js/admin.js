@@ -322,7 +322,7 @@ const A = {
         return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><h4 class="mb-1">Dashboard Admin</h4><p class="text-muted mb-0">Ringkasan pesanan dan operasional KU-KISS.</p></div><a href="#/admin/penjualan" class="btn btn-outline-maroon btn-sm"><i class="bi bi-receipt me-1"></i>Kelola pesanan</a></div>
       <div class="row g-3 my-2">${stats.map(([title, value, color, note]) => `<div class="col-md-4"><div class="box3d stat h-100" style="border-color:${color}"><span class="text-muted small">${title}</span><b>${value}</b><small class="text-muted">${note}</small></div></div>`).join('')}</div>
       <div class="row g-3 mt-1"><div class="col-12"><section class="box3d p-3"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1"><div><h5 class="mb-1">Tren keuangan</h5><p id="dashboardChartCaption" class="text-muted small mb-0" aria-live="polite">Laba/rugi per bulan pada tahun berjalan.</p></div><select id="dashboardChartMonth" class="form-select form-select-sm w-auto" aria-label="Pilih bulan pada grafik" onchange="setDashboardChartMonth(this.value)"><option value="">Tren tahun ini</option>${chartMonthOptions}</select></div><div id="dashboardChartSummary" class="dashboard-chart-summary" aria-live="polite" hidden><div class="dashboard-chart-summary-income"><small>Total pemasukan</small><strong id="dashboardChartIncome"></strong></div><div class="dashboard-chart-summary-expenses"><small>Total pengeluaran</small><strong id="dashboardChartExpenses"></strong></div><div class="dashboard-chart-summary-profit"><small>Total laba/rugi</small><strong id="dashboardChartProfit"></strong></div></div><div class="dashboard-chart-frame"><canvas id="ch" aria-label="Grafik tren keuntungan dan kerugian" role="img"></canvas></div><a href="#/admin/laporan" class="btn btn-outline-maroon btn-sm mt-2">Buka laporan pemasukan dan pengeluaran</a></section></div></div>
-      <h5 class="mt-4">Pesanan terbaru</h5>${sales({ limit: 5 })}`;
+      ${purchaseRankingsMarkup()}`;
     },
     produk: () =>
         `<div class="d-flex justify-content-between"><h4>Produk</h4><button class="btn btn-info btn-sm text-white" onclick="prodForm()">+ Tambah Produk</button></div>${tbl(
@@ -378,6 +378,7 @@ const A = {
           }),
       ) : '<div class="box3d p-3 text-muted">Belum ada data batch PO.</div>'}`;
     },
+    resep: () => recipesPage(),
     bahan: () => ingredientsPage(),
     feedback: () => {
         const rows = adminFeedbackItems.map((feedback, index) => {
@@ -398,7 +399,7 @@ const A = {
     notifikasi: () =>
         `<div class="admin-notifications-page"><div class="mb-3"><h4 class="mb-1">Notifikasi Admin</h4><p class="text-muted mb-0">Pemberitahuan pesanan, pembatalan, dan feedback terbaru.</p></div>${adminNotificationPanel()}</div>`,
     penjualan: () =>
-        `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h4 class="mb-1">Daftar Pesanan</h4><p class="text-muted mb-0">Verifikasi pembayaran, pantau status, dan dokumentasikan pesanan.</p></div><select id="orderStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterAdminOrders()"><option value="">Semua pembayaran</option><option value="Menunggu Verifikasi">Menunggu verifikasi</option><option value="Lunas">Lunas</option><option value="Ditolak">Ditolak</option><option value="Dibatalkan">Dibatalkan</option></select></div>${purchaseRankingsMarkup()}${sales()}`,
+        `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h4 class="mb-1">Daftar Pesanan</h4><p class="text-muted mb-0">Verifikasi pembayaran, pantau status, dan dokumentasikan pesanan.</p></div><select id="orderStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterAdminOrders()"><option value="">Semua pembayaran</option><option value="Menunggu Verifikasi">Menunggu verifikasi</option><option value="Lunas">Lunas</option><option value="Ditolak">Ditolak</option><option value="Dibatalkan">Dibatalkan</option></select></div>${sales()}`,
     laporan: () => {
         const months = reportMonths();
         const monthRows = months.map((month, index) => {
@@ -450,8 +451,14 @@ const pager = n =>
     `<div class="d-flex justify-content-between small my-2"><span class="pager-count" data-total="${n}">Menampilkan ${n ? 1 : 0} sampai ${n} dari ${n} Data</span><div class="pg"><span>Sebelumnya</span><b>1</b><span>Selanjutnya</span></div></div>`;
 const tbl = (h, rows, tableClass = '') =>
     `<div class="table-responsive mt-2"><table class="table table-bordered table-striped tbl align-middle ${tableClass}"><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager(rows.length)}`;
-const ST = ['Diproses', 'Siap Diambil', 'Selesai'],
-    STC = ['primary', 'warning', 'success'];
+const DELIVERY_ST = ['Diproses', 'Disiapkan', 'Siap Diantar', 'Sedang Diantar', 'Telah Diterima', 'Selesai'];
+const PICKUP_ST = ['Diproses', 'Disiapkan', 'Siap Diambil', 'Pesanan telah diambil', 'Selesai'];
+const STC = ['secondary', 'primary', 'warning', 'info', 'success', 'success'];
+const orderStatusSteps = order => order.fulfillment === 'delivery' ? DELIVERY_ST : PICKUP_ST;
+const normalizedOrderStatus = order => {
+    if (order.fulfillment === 'delivery' && order.status === 'Siap Diambil') return 'Siap Diantar';
+    return order.status;
+};
 const sales = ({ limit } = {}) => {
     const list = limit ? orders.slice(0, limit) : orders;
     const rows = list.map((order, index) => {
@@ -482,9 +489,27 @@ const sales = ({ limit } = {}) => {
                 : order.refund_status === 'Selesai'
                   ? '<span class="badge text-bg-success">Refund selesai</span>'
                   : '<span class="text-muted">-</span>';
+        const steps = orderStatusSteps(order);
         const status =
             order.payment_status === 'Lunas' && !['Selesai', 'Dibatalkan'].includes(order.status)
-                ? `<div class="order-status-actions"><span class="badge text-bg-${STC[ST.indexOf(order.status)] || 'secondary'}">${batchHtml(order.status)}</span><button class="btn btn-sm btn-outline-maroon" onclick="nextStatus(${order.id})">Lanjutkan</button></div>`
+                ? (() => {
+                    const statusName = normalizedOrderStatus(order);
+                    const nextStep = steps[steps.indexOf(statusName) + 1];
+                    const needsFinalEvidence =
+                        order.fulfillment === 'delivery'
+                            ? ['Telah Diterima', 'Selesai'].includes(nextStep)
+                            : nextStep === 'Pesanan telah diambil';
+                    const missingEvidence = [];
+                    if (needsFinalEvidence && !hasEvidence('before')) missingEvidence.push('sebelum dikirim');
+                    if (needsFinalEvidence && order.fulfillment === 'delivery' && !hasEvidence('after')) {
+                        missingEvidence.push('setelah dikirim');
+                    }
+                    const evidenceRequired = missingEvidence.length > 0;
+                    const evidenceHint = evidenceRequired
+                        ? `Unggah bukti ${missingEvidence.join(' dan ')} terlebih dahulu`
+                        : `Lanjutkan ke ${nextStep}`;
+                    return `<div class="order-status-actions"><span class="badge text-bg-${STC[steps.indexOf(statusName)] || 'secondary'}">${batchHtml(statusName)}</span><button class="btn btn-sm btn-outline-maroon" onclick="nextStatus(${order.id})" aria-label="${batchHtml(evidenceHint)}" title="${batchHtml(evidenceHint)}" ${evidenceRequired ? 'disabled' : ''}><i class="bi bi-arrow-right-circle me-1"></i>${batchHtml(nextStep)}</button>${evidenceRequired ? `<small class="text-muted text-center">${batchHtml(evidenceHint)}</small>` : ''}</div>`;
+                })()
                 : `<div class="order-status-actions"><span class="badge ${order.status === 'Dibatalkan' ? 'text-bg-danger' : 'text-bg-secondary'}">${batchHtml(order.status)}</span></div>`;
         const fulfillment =
             order.fulfillment === 'pickup' ? 'Pick Up' : order.fulfillment === 'delivery' ? 'Pengantaran' : '-';
@@ -493,7 +518,7 @@ const sales = ({ limit } = {}) => {
         return `<tr data-payment-status="${batchHtml(paymentFilter)}"><td>${index + 1}</td><td><strong>#${order.id}</strong><br>${batchHtml(order.nama)}<small class="d-block text-muted">${batchHtml(order.telepon || '-')}</small></td>
       <td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${rp(order.total)}</td><td>${fulfillment}</td><td class="order-address-cell">${batchHtml(String(address).replace(/^Wilayah:\s*/i, ''))}</td><td>${formatDateTime(order.tgl)}</td>
       <td>${payment}</td><td>${refund}</td><td>${proof}</td><td>${status}${order.cancellation_reason ? `<button type="button" class="order-reason-link" onclick="showCancellationReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembatalan</span></button>` : ''}</td><td>${stageEvidence('before')}<div class="mt-1">${uploadEvidenceControl('before')}</div></td>
-      <td>${stageEvidence('after')}<div class="mt-1">${uploadEvidenceControl('after')}</div></td></tr>`;
+      <td>${order.fulfillment === 'pickup' ? '<span class="text-muted">Tidak berlaku untuk Pick Up</span>' : `${stageEvidence('after')}<div class="mt-1">${uploadEvidenceControl('after')}</div>`}</td></tr>`;
     });
     return rows.length
         ? tbl(
@@ -557,6 +582,7 @@ const adminLayout = (
     ['produk', 'tag', 'Produk'],
     ['rekap', 'clipboard-data', 'Rekap Pesanan'],
     ['batch', 'calendar-check', 'Batch PO'],
+    ['resep', 'journal-bookmark', 'Resep'],
     ['bahan', 'boxes', 'Bahan Baku'],
     ['penjualan', 'cash-stack', 'Pesanan'],
     ['feedback', 'chat-left-text', 'Feedback'],
@@ -567,7 +593,7 @@ const adminLayout = (
             `<a class="${href === r ? 'on' : ''}" href="#/admin/${href}"${href === r ? ' aria-current="page"' : ''}><i class="bi bi-${icon} me-2"></i>${title}${href === 'penjualan' && unreadAdminOrderNotificationCount() ? `<span class="badge text-bg-danger ms-2">${unreadAdminOrderNotificationCount()}</span>` : ''}${href === 'feedback' && unreadAdminFeedbackCount() ? `<span class="badge text-bg-warning ms-2">${unreadAdminFeedbackCount()}</span>` : ''}</a>`,
     )
     .join('')}<a class="out" onclick="logout()"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Keluar</a></aside>
-<div class="admin-main"><div class="topbar"><button class="admin-menu-toggle" id="adminMenuToggle" type="button" aria-label="Buka menu" aria-controls="adminSidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button><div class="search"><i class="bi bi-search"></i><input placeholder="Cari pesanan atau bahan baku" value="${batchHtml(adminSearchText)}" oninput="adminGlobalSearch(this.value)"></div><span>Hi, Selamat Datang Admin</span></div><main class="admin-content"><div class="box3d admin-card">${c}</div></main></div></div>`;
+<div class="admin-main"><div class="topbar"><button class="admin-menu-toggle" id="adminMenuToggle" type="button" aria-label="Buka menu" aria-controls="adminSidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button><div class="search"><i class="bi bi-search"></i><input placeholder="Cari pesanan, bahan baku, atau resep" value="${batchHtml(adminSearchText)}" oninput="adminGlobalSearch(this.value)"></div><span>Hi, Selamat Datang Admin</span></div><main class="admin-content"><div class="box3d admin-card">${c}</div></main></div></div>`;
 
 function setAdminNavigationOpen(open) {
     document.body.classList.toggle('admin-menu-open', open);
@@ -648,6 +674,12 @@ function adminGlobalSearch(value) {
     if (page === 'penjualan') return filterAdminOrders();
     if (page === 'bahan') return filterIngredients();
     const query = value.trim().toLowerCase();
+    if (page === 'resep') {
+        $$('.recipe-card').forEach(card => {
+            card.hidden = query && !card.dataset.recipeName.includes(query);
+        });
+        return;
+    }
     $$('.admin-card tbody tr').forEach(row => {
         row.hidden = query && !row.textContent.toLowerCase().includes(query);
     });
@@ -656,6 +688,24 @@ function adminGlobalSearch(value) {
 
 function ingredientStatus(ingredient) {
     return Number(ingredient.stockQuantity) > 0 ? 'tersedia' : 'habis';
+}
+
+function recipesPage() {
+    const productSections = products.map(
+        product => `<section class="recipe-card box3d p-3 mt-3" data-recipe-name="${batchHtml(product.nama.toLowerCase())}">
+      <h5 class="mb-2">${batchHtml(product.nama)}</h5>
+      <div class="table-responsive"><table class="table table-bordered table-striped tbl align-middle recipe-table">
+        <thead><tr>${['Nama bahan baku', 'Jumlah', 'Satuan (gr/ml/pcs)', 'Harga (HET)'].map(title => `<th>${title}</th>`).join('')}</tr></thead>
+        <tbody><tr><td colspan="4" class="text-muted text-center">Resep belum ditambahkan.</td></tr></tbody>
+      </table></div>
+    </section>`,
+    );
+    return `<div><h4 class="mb-1">Resep Kue</h4><p class="text-muted mb-0">Kelola komposisi bahan baku, jumlah, dan harga HET untuk setiap kue.</p></div>
+    ${
+        productSections.length
+            ? productSections.join('')
+            : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada produk kue untuk ditampilkan.</div>'
+    }`;
 }
 
 function ingredientsPage() {
