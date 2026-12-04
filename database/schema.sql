@@ -248,6 +248,7 @@ CREATE TABLE IF NOT EXISTS pesanan (
     alamat_pengiriman TEXT,
     ongkir NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (ongkir >= 0),
     bukti_pembayaran VARCHAR(255),
+    bukti_pembayaran_hash VARCHAR(64),
     bukti_sebelum_path VARCHAR(255),
     bukti_sesudah_path VARCHAR(255)
 );
@@ -270,6 +271,9 @@ ADD COLUMN IF NOT EXISTS bukti_sebelum_path VARCHAR(255);
 
 ALTER TABLE pesanan
 ADD COLUMN IF NOT EXISTS bukti_sesudah_path VARCHAR(255);
+
+ALTER TABLE pesanan
+ADD COLUMN IF NOT EXISTS bukti_pembayaran_hash VARCHAR(64);
 
 ALTER TABLE pesanan
 ADD COLUMN IF NOT EXISTS id_wilayah INTEGER REFERENCES wilayah_ongkir (id_wilayah) ON UPDATE CASCADE ON DELETE RESTRICT;
@@ -464,6 +468,9 @@ CREATE INDEX IF NOT EXISTS idx_pesanan_tanggal ON pesanan (tanggal_pesan);
 CREATE INDEX IF NOT EXISTS idx_produk_kategori ON produk (id_kategori);
 
 CREATE INDEX IF NOT EXISTS idx_pesanan_wilayah ON pesanan (id_wilayah);
+
+CREATE INDEX IF NOT EXISTS idx_pesanan_bukti_pembayaran_hash
+    ON pesanan (bukti_pembayaran_hash) WHERE bukti_pembayaran_hash IS NOT NULL;
 
 -- Pastikan nilai status tetap sesuai alur aplikasi, termasuk data refund lama.
 ALTER TABLE pesanan

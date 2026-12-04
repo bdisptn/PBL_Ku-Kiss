@@ -321,6 +321,39 @@ function feedback_attachment_view(): never
     exit();
 }
 
+// Mengisi hash bukti lama secara bertahap agar pesanan terdahulu ikut diperiksa.
+function backfill_payment_proof_hashes(PDO $pdo): void
+{
+    $orders = $pdo->query(
+        'SELECT id_pesanan, bukti_pembayaran
+         FROM pesanan
+         WHERE bukti_pembayaran IS NOT NULL AND bukti_pembayaran_hash IS NULL
+         ORDER BY id_pesanan',
+    )->fetchAll();
+    $update = $pdo->prepare(
+        'UPDATE pesanan SET bukti_pembayaran_hash = ?
+         WHERE id_pesanan = ? AND bukti_pembayaran_hash IS NULL',
+    );
+
+    foreach ($orders as $order) {
+        $path = (string) $order['bukti_pembayaran'];
+        if (!preg_match('#^storage/payments/[a-f0-9]{40}\.(jpg|png|webp)$#', $path)) {
+            error_log('KU-KISS: path bukti pembayaran lama tidak valid untuk pesanan ' . (int) $order['id_pesanan']);
+            continue;
+        }
+        $fullPath = dirname(__DIR__) . '/' . $path;
+        if (!is_file($fullPath)) {
+            error_log('KU-KISS: file bukti pembayaran tidak ditemukan untuk pesanan ' . (int) $order['id_pesanan']);
+            continue;
+        }
+        $hash = hash_file('sha256', $fullPath);
+        if ($hash === false) {
+            throw new ApiException('Bukti pembayaran tersimpan gagal diverifikasi.', 500);
+        }
+        $update->execute([$hash, (int) $order['id_pesanan']]);
+    }
+}
+
 // Checkout membuat pesanan dan detailnya dalam transaksi database, termasuk
 // validasi batch, produk, metode pengambilan, ongkir, dan bukti pembayaran.
 function order_create(array $user): never
@@ -376,6 +409,21 @@ function order_create(array $user): never
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        $proofHash = hash_file('sha256', dirname(__DIR__) . '/' . $proofPath);
+        if ($proofHash === false) {
+            throw new ApiException('Bukti pembayaran gagal diverifikasi.', 500);
+        }
+        $proofLock = $pdo->prepare('SELECT pg_advisory_xact_lock(7765123, hashtext(?))');
+        $proofLock->execute([$proofHash]);
+        backfill_payment_proof_hashes($pdo);
+        $duplicateCheck = $pdo->prepare(
+            'SELECT 1 FROM pesanan WHERE bukti_pembayaran_hash = ? LIMIT 1',
+        );
+        $duplicateCheck->execute([$proofHash]);
+        if ($duplicateCheck->fetchColumn()) {
+            throw new ApiException('Foto bukti pembayaran ini sudah pernah digunakan. Unggah bukti yang berbeda.', 409);
+        }
+
         $items = [];
         $subtotal = 0;
         foreach ($validatedItems as $item) {
@@ -413,8 +461,8 @@ function order_create(array $user): never
             'INSERT INTO pesanan
          (kode_pesanan, id_pelanggan, id_admin, id_batch, id_wilayah, metode_pengambilan,
           status_pesanan, status_pembayaran, metode_pembayaran, total_harga,
-          alamat_pengiriman, ongkir, bukti_pembayaran)
-       VALUES (?, ?, NULL, ?, ?, ?, \'Diproses\', \'Belum Dibayar\', \'QRIS\', ?, ?, ?, ?)
+          alamat_pengiriman, ongkir, bukti_pembayaran, bukti_pembayaran_hash)
+       VALUES (?, ?, NULL, ?, ?, ?, \'Diproses\', \'Belum Dibayar\', \'QRIS\', ?, ?, ?, ?, ?)
        RETURNING id_pesanan',
         );
         $stmt->execute([
@@ -427,6 +475,7 @@ function order_create(array $user): never
             $address,
             $shipping,
             $proofPath,
+            $proofHash,
         ]);
         $orderId = (int) $stmt->fetchColumn();
         $insertItem = $pdo->prepare(

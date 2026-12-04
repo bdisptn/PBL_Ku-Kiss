@@ -16,6 +16,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 
 ## Fitur
 - Pelanggan dapat mendaftar/login, melihat katalog, berbelanja, mengunggah bukti pembayaran, serta melihat riwayat dan progres pesanan.
+- Bukti pembayaran yang isi filenya sama dengan bukti pada pesanan terdahulu ditolak otomatis, termasuk pada pesanan yang sudah ditolak atau dibatalkan.
 - Pelanggan membuat PIN pemulihan 6 digit saat registrasi dan dapat memulihkan password dengan username + PIN tanpa email atau akun Google. Setelah lima verifikasi PIN gagal, pemulihan dikunci sementara selama 15 menit.
 - Pelanggan dapat mengirim satu kritik/saran untuk setiap pesanan yang selesai dan memiliki bukti pengiriman; pesanan yang sudah diberi feedback tidak dapat dipilih atau dikirim ulang.
 - Jika feedback melaporkan kerusakan barang yang diantar, pelanggan wajib melampirkan foto atau video bukti. Laporan kerusakan ditandai di dashboard admin.
@@ -34,7 +35,7 @@ Skrip frontend saat ini menggunakan skrip browser klasik, bukan ES modules. Pert
 - Alasan penolakan pembayaran disimpan pada pesanan dan dikirim sebagai `payment_reason` pada respons API.
 - Alasan pembatalan pelanggan wajib dipilih atau ditulis, disimpan pada pesanan, dan ditampilkan kepada admin serta pelanggan.
 - Jika pesanan lunas dibatalkan, refund otomatis masuk status menunggu. Pelanggan dapat melihat status dan jumlah refund pada detail/riwayat pesanan; admin menandai refund selesai hanya setelah pengembalian dana manual benar-benar dilakukan. Refund selesai tidak lagi dihitung sebagai pemasukan.
-- Untuk database lama, buat backup terlebih dahulu lalu jalankan `database/schema.sql`. Skema akan mendeteksi tabel akun lama, memindahkan akun admin/pelanggan ke tabel `pengguna`, memetakan ulang relasi tanpa menghapus pesanan, dan menambahkan snapshot nama/harga pada detail pesanan. Pelanggan perlu login kembali setelah migrasi. Untuk detail lama, nama diisi dari katalog saat skema dijalankan dan harga diambil dari subtotal/jumlah karena snapshot nama sebelumnya belum tersedia. Database baru juga cukup dibuat dari `database/schema.sql`.
+- Untuk database lama, buat backup terlebih dahulu lalu jalankan `database/schema.sql`. Skema akan mendeteksi tabel akun lama, memindahkan akun admin/pelanggan ke tabel `pengguna`, memetakan ulang relasi tanpa menghapus pesanan, menambahkan snapshot nama/harga pada detail pesanan, dan menambahkan kolom serta indeks hash bukti pembayaran. Hash bukti pada pesanan lama diisi otomatis saat checkout berikutnya. Pelanggan perlu login kembali setelah migrasi. Untuk detail lama, nama diisi dari katalog saat skema dijalankan dan harga diambil dari subtotal/jumlah karena snapshot nama sebelumnya belum tersedia. Database baru juga cukup dibuat dari `database/schema.sql`.
 - Untuk menambahkan tabel tarif ongkir dan mengisi tarif awal, jalankan `database/schema.sql` lalu `database/seed.sql`. Perubahan nominal selanjutnya dapat dilakukan pada tabel `wilayah_ongkir`.
 
 ## Persyaratan
