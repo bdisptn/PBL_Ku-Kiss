@@ -416,6 +416,9 @@ function order_create(array $user): never
         $address = $district['name'] . "\n" . $streetAddress;
     }
     $proofPath = uploaded_image('proof', 'storage/payments', true);
+    if ($proofPath === null) {
+        throw new ApiException('Bukti pembayaran wajib diunggah.', 422);
+    }
     $pdo = db();
     $pdo->beginTransaction();
     try {

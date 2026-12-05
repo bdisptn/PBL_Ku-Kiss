@@ -168,6 +168,166 @@ const site = c =>
     `<div class="d-flex flex-column min-vh-100">${nav()}<main class="container py-4 flex-grow-1">${c}</main>${foot()}</div>`;
 const searchBox = (ph, cls = 'mx-auto') =>
     `<div class="search ${cls} mb-4"><i class="bi bi-search"></i><input placeholder="${ph}" value="${q}" onkeydown="if(event.key=='Enter'){q=this.value;location.hash='#/menu';render()}"></div>`;
+let expandedMenuProductId = null;
+const menuProductQuantities = {};
+const menuProductCard = product => {
+    const id = Number(product.id);
+    const expanded = expandedMenuProductId === id;
+    const quantity = menuProductQuantities[id] || 1;
+    const description = String(product.desc || '');
+    const shortDescription =
+        description.length > 120 ? `${description.slice(0, 117).trimEnd()}...` : description;
+    return `<article id="menu-product-${id}" class="box3d menu-product-card${expanded ? ' is-expanded' : ''}">
+      <button type="button" class="menu-product-summary" onclick="toggleMenuProduct(${id})" aria-expanded="${expanded}">
+        <img class="ri-img${/double\s*choco/i.test(product.nama) ? ' double-choco-image' : ''}" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}">
+        <span class="menu-product-copy">
+          <strong>${escapeHTML(product.nama)}</strong>
+          <span class="menu-product-description">${escapeHTML(expanded ? description : shortDescription)}</span>
+          <span class="menu-product-price">${rp(product.harga)}</span>
+        </span>
+      </button>
+      <div class="menu-product-cart-control">
+        <button type="button" class="round-btn" onclick="toggleMenuProduct(${id})" aria-label="${expanded ? 'Tutup detail' : 'Atur jumlah ' + escapeHTML(product.nama)}" aria-expanded="${expanded}"><i class="bi ${expanded ? 'bi-x-lg' : 'bi-cart-fill'}"></i></button>
+      </div>
+      ${
+          expanded
+              ? `<div class="menu-product-expanded">
+          <div class="menu-product-quantity">
+            <span class="menu-product-quantity-label">Jumlah</span>
+            <div class="menu-quantity-stepper" aria-label="Jumlah ${escapeHTML(product.nama)}">
+              <button type="button" aria-label="Kurangi jumlah" onclick="adjustMenuProductQuantity(${id},-1)" ${quantity <= 1 ? 'disabled' : ''}>−</button>
+              <span aria-live="polite">${quantity}</span>
+              <button type="button" aria-label="Tambah jumlah" onclick="adjustMenuProductQuantity(${id},1)" ${quantity >= 100 ? 'disabled' : ''}>+</button>
+            </div>
+          </div>
+          <button type="button" class="btn btn-maroon menu-product-add" onclick="addMenuProductToCart(${id})"><i class="bi bi-cart-plus me-1"></i>Tambah ke Keranjang</button>
+        </div>`
+              : ''
+      }
+    </article>`;
+};
+function menuProductCardBounds() {
+    return new Map(
+        [...document.querySelectorAll('.menu-product-card')].map(card => [
+            card.id,
+            {
+                card: card.getBoundingClientRect(),
+                boxShadow: getComputedStyle(card).boxShadow,
+                image: card.querySelector('.ri-img')?.getBoundingClientRect(),
+                copy: card.querySelector('.menu-product-copy')?.getBoundingClientRect(),
+                cartButton: card.querySelector('.menu-product-cart-control button')?.getBoundingClientRect(),
+            },
+        ]),
+    );
+}
+function refreshMenuProductCard(id, previousBounds = null, delay = 0) {
+    const product = prod(id);
+    const card = document.getElementById(`menu-product-${id}`);
+    if (!product || !card) return;
+    const cardId = card.id;
+    card.outerHTML = menuProductCard(product);
+    if (!previousBounds) return;
+    const updatedCard = document.getElementById(cardId);
+    if (!updatedCard) return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const duration = reducedMotion ? 0 : 600;
+    const easing = 'cubic-bezier(0.65, 0, 0.35, 1)';
+    const updatedCardBounds = updatedCard.getBoundingClientRect();
+    if (!duration) return;
+    if (Math.abs(previousBounds.card.height - updatedCardBounds.height) > 1 && updatedCard.animate) {
+        updatedCard.animate(
+            [
+                {
+                    height: `${previousBounds.card.height}px`,
+                    boxShadow: previousBounds.boxShadow,
+                    opacity: 0.94,
+                },
+                {
+                    height: `${updatedCardBounds.height}px`,
+                    boxShadow: getComputedStyle(updatedCard).boxShadow,
+                    opacity: 1,
+                },
+            ],
+            { duration, delay, easing, fill: 'backwards' },
+        );
+    }
+
+    const animateMenuProductElement = (previousElementBounds, selector) => {
+        const element = updatedCard.querySelector(selector);
+        if (!previousElementBounds || !element || !element.animate) return;
+        const nextBounds = element.getBoundingClientRect();
+        if (!nextBounds.width || !nextBounds.height) return;
+        const translateX =
+            previousElementBounds.left -
+            previousBounds.card.left -
+            (nextBounds.left - updatedCardBounds.left);
+        const translateY =
+            previousElementBounds.top -
+            previousBounds.card.top -
+            (nextBounds.top - updatedCardBounds.top);
+        const scaleX = previousElementBounds.width / nextBounds.width;
+        const scaleY = previousElementBounds.height / nextBounds.height;
+        if (
+            Math.abs(translateX) > 1 ||
+            Math.abs(translateY) > 1 ||
+            Math.abs(scaleX - 1) > 0.01 ||
+            Math.abs(scaleY - 1) > 0.01
+        ) {
+            element.style.transformOrigin = 'top left';
+            element.animate(
+                [
+                    {
+                        transform: `translate(${translateX}px, ${translateY}px) scale(${scaleX}, ${scaleY})`,
+                        opacity: 0.72,
+                    },
+                    { transform: 'none', opacity: 1 },
+                ],
+                { duration, delay, easing, fill: 'backwards' },
+            );
+        }
+    };
+    animateMenuProductElement(previousBounds.image, '.ri-img');
+    animateMenuProductElement(previousBounds.copy, '.menu-product-copy');
+    animateMenuProductElement(previousBounds.cartButton, '.menu-product-cart-control button');
+}
+function toggleMenuProduct(id) {
+    const productId = Number(id);
+    const previousProductId = expandedMenuProductId;
+    const scrollPosition = window.scrollY;
+    const previousBounds = menuProductCardBounds();
+    const switchingProducts = previousProductId !== null && previousProductId !== productId;
+    expandedMenuProductId = expandedMenuProductId === productId ? null : productId;
+    menuProductQuantities[productId] = menuProductQuantities[productId] || 1;
+    if (switchingProducts) {
+        refreshMenuProductCard(previousProductId, previousBounds.get(`menu-product-${previousProductId}`));
+    }
+    refreshMenuProductCard(productId, previousBounds.get(`menu-product-${productId}`), switchingProducts ? 80 : 0);
+    window.scrollTo(0, scrollPosition);
+}
+function updateMenuProductQuantity(id) {
+    const quantity = menuProductQuantities[id] || 1;
+    const card = document.getElementById(`menu-product-${id}`);
+    const value = card?.querySelector('.menu-quantity-stepper span');
+    const decrement = card?.querySelector('.menu-quantity-stepper button:first-child');
+    const increment = card?.querySelector('.menu-quantity-stepper button:last-child');
+    if (value) value.textContent = String(quantity);
+    if (decrement) decrement.disabled = quantity <= 1;
+    if (increment) increment.disabled = quantity >= 100;
+}
+function adjustMenuProductQuantity(id, amount) {
+    const productId = Number(id);
+    menuProductQuantities[productId] = Math.max(
+        1,
+        Math.min(100, (menuProductQuantities[productId] || 1) + Number(amount)),
+    );
+    updateMenuProductQuantity(productId);
+}
+function addMenuProductToCart(id) {
+    const productId = Number(id);
+    add(productId, false, menuProductQuantities[productId] || 1);
+    menuProductQuantities[productId] = 1;
+    updateMenuProductQuantity(productId);
+}
 const list = (ps, btn) =>
     ps
         .map(
@@ -208,24 +368,21 @@ const P = {
             </section>
         </div>
     <div class="pill mx-auto my-4 catalog-heading">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
-    <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small about-description">KuKiss lahir dari kecintaan terhadap camilan manis berkualitas. Kami menghadirkan beragam varian soft-baked cookies buatan rumah dengan tekstur renyah di luar dan lembut lumer di dalam, karena kami percaya cookies premium tidak harus menguras kantong. Setiap varian dibuat dengan bahan-bahan pilihan dan resep yang diracik dengan teliti, agar setiap gigitan menghadirkan rasa yang konsisten dan berkesan. Untuk menjaga kesegaran dan cita rasa terbaik, KuKiss dijalankan dengan sistem Open Pre-Order (PO), di mana setiap pesanan dipanggang segar langsung dari oven sehingga tiba di tangan Anda dalam kondisi paling nikmat. Cocok untuk menemani hari-hari Anda, menjadi hadiah istimewa, atau melengkapi momen berkumpul bersama orang tersayang.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div></div>`,
+    <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small about-description">KU-KISS berdiri sejak tahun 2024, menghadirkan soft-baked cookies rumahan dengan tekstur renyah di luar dan lembut di dalam. Kami menggunakan bahan-bahan pilihan untuk menghasilkan cookies yang lezat dan berkualitas dengan harga bersahabat. Setiap cookies dibuat dengan penuh perhatian dan dipanggang segar melalui sistem Open Pre-Order (PO). Kami ingin menghadirkan camilan yang cocok untuk menemani waktu santai, mempermanis momen spesial, maupun dibagikan kepada orang-orang terdekat. Dengan mengutamakan kualitas rasa dan kepuasan pelanggan, KU-KISS terus berusaha memberikan pengalaman menikmati cookies yang menyenangkan. Kami berharap setiap produk KU-KISS dapat menjadi bagian dari momen sederhana yang membawa kebahagiaan.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div></div>`,
     // Penjelasan about us
 
     menu: () =>
         searchBox('Cari Menu', 'ms-auto') +
-        (list(products.filter(p => p.nama.toLowerCase().includes(q.toLowerCase()))) || '<p>Tidak ditemukan.</p>'),
+        (products.filter(p => p.nama.toLowerCase().includes(q.toLowerCase())).map(menuProductCard).join('') ||
+            '<div class="box3d p-4 text-center text-muted">Menu tidak ditemukan.</div>'),
 
     produk: id => {
-        const p = prod(id);
-        if (!p) return P.menu();
-        return (
-            `<div class="box3d ri product-detail d-flex flex-wrap mb-4"><div class="product-detail-image"><img src="${productImage(p.img)}" alt="${p.nama}"></div><div class="p-4 flex-grow-1 product-detail-info" style="min-width:260px"><h4>${p.nama}</h4><p class="text-muted">${p.desc}</p><div class="fs-5 mb-3">${rp(p.harga)}</div>
-    <div class="d-flex gap-3"><button class="round-btn" onclick="add(${p.id})"><i class="bi bi-cart-fill"></i></button><button class="btn btn-maroon flex-grow-1" onclick="add(${p.id},1)">Beli Sekarang</button></div></div></div>` +
-            list(
-                products.filter(x => x.id != id),
-                1,
-            )
-        );
+        const product = prod(id);
+        if (!product) return P.menu();
+        q = '';
+        expandedMenuProductId = Number(product.id);
+        menuProductQuantities[Number(product.id)] = menuProductQuantities[Number(product.id)] || 1;
+        return P.menu();
     },
 
     keranjang: () =>
@@ -286,12 +443,21 @@ const P = {
         }
       </div>
       <div class="sec">
-        <div class="payment-proof-header">
-          <span class="chip">Detail Pembayaran</span>
-          <div class="qris-action-group"><span class="chip payment-qris-label">QRIS</span><button type="button" class="btn btn-maroon btn-sm" onclick="showQris()"><i class="bi bi-eye"></i> Lihat Barcode</button></div>
-        </div>
-        <label for="bk" class="chip mt-2">Upload Bukti Pembayaran</label>
-        <input type="file" id="bk" class="form-control mt-2" accept="image/jpeg,image/png,image/webp" onchange="bukti=true;$('#bkl').textContent=this.files[0].name"><small class="form-text text-muted">Format JPG, PNG, atau WebP.</small>
+        <section class="payment-method-section" aria-labelledby="paymentMethodTitle">
+          <h6 id="paymentMethodTitle" class="text-maroon payment-method-title">Metode Pembayaran</h6>
+          <div class="payment-method-content">
+            <div class="payment-qris-row">
+              <label class="form-label fw-medium payment-qris-label">QRIS</label>
+              <button type="button" class="btn btn-maroon btn-sm" onclick="showQris()"><i class="bi bi-eye"></i> Lihat Kode QRIS</button>
+            </div>
+            <div class="payment-proof-upload">
+              <label for="bk" class="form-label fw-medium payment-proof-label">Upload Bukti Pembayaran</label>
+              <input type="file" id="bk" class="form-control" accept="image/jpeg,image/png,image/webp" aria-describedby="paymentProofHelp bkl" onchange="bukti=Boolean(this.files.length);$('#bkl').textContent=this.files.length ? this.files[0].name : ''">
+            </div>
+            <small id="paymentProofHelp" class="form-text text-muted">Format JPG, PNG, atau WebP.</small>
+            <small id="bkl" class="form-text text-muted d-block" aria-live="polite"></small>
+          </div>
+        </section>
       </div>
       <div class="d-flex justify-content-between my-3 fw-semibold"><span>Total Pembayaran</span><span>${rp(sub() + ongkir)}</span></div>
       <button class="btn btn-maroon w-100 py-2" onclick="order()" ${mode === 'Pengantaran' && !selectedArea ? 'disabled' : ''}>Buat Pesanan</button>
@@ -351,14 +517,14 @@ const P = {
         const feedbackIsVideo = feedbackMedia.startsWith('data:video/');
         return `<section class="order-page">
       <div class="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
-        <h4 class="mb-0">Detail Pesanan #${pesanan.id}</h4>
+        <h4 class="mb-0">Progress Pesanan #${pesanan.id}</h4>
         <a href="#/riwayat" class="btn btn-outline-maroon btn-sm"><i class="bi bi-arrow-left"></i> Riwayat Pesanan</a>
       </div>
       ${
           pesanan.payment_status === 'Ditolak'
               ? `<div class="payment-rejection-reason customer-payment-rejection"><span class="badge text-bg-danger mb-2"><i class="bi bi-exclamation-circle me-1"></i>Pembayaran ditolak</span><strong class="d-block mb-1">Alasan</strong><p class="mb-0">${escapeHTML(pesanan.payment_reason || 'Alasan penolakan belum tersedia. Silakan hubungi admin.')}</p></div>`
               : pesanan.payment_status
-                ? `<div class="alert ${pesanan.payment_status === 'Lunas' ? 'alert-success' : 'alert-warning'}">Pembayaran: <strong>${escapeHTML(pesanan.payment_status)}</strong></div>`
+                ? `<div class="alert ${pesanan.payment_status === 'Lunas' ? 'alert-success' : 'alert-warning'}">${pesanan.payment_status === 'Lunas' ? 'Pembayaran sudah diverifikasi' : `Pembayaran: <strong>${escapeHTML(pesanan.payment_status)}</strong>`}</div>`
                 : ''
       }
       ${pesanan.status === 'Dibatalkan' ? `<div class="alert alert-danger">Pesanan dibatalkan. Periksa status pembayaran untuk informasi lebih lanjut.${pesanan.cancellation_reason ? `<br><strong>Alasan:</strong> ${escapeHTML(pesanan.cancellation_reason)}` : ''}</div>` : ''}
@@ -519,7 +685,7 @@ const P = {
       </div>
       <div class="my-3">${order.items.map(item => `<div class="d-flex justify-content-between gap-2"><span>${item.nama} × ${item.qty}</span><span>${rp(item.harga * item.qty)}</span></div>`).join('')}</div>
       <div class="d-flex justify-content-between align-items-center border-top pt-3 gap-2 flex-wrap">
-        <div><strong>Total ${rp(order.total)}</strong>${order.refund_status && order.refund_status !== 'Tidak Ada' ? `<span class="badge ${order.refund_status === 'Selesai' ? 'text-bg-success' : 'text-bg-info'} ms-2">${order.refund_status === 'Selesai' ? 'Refund selesai' : 'Refund menunggu'}</span>` : ''}</div><a href="#/pesanan/${order.id}" class="btn btn-maroon btn-sm">Lihat progres pesanan</a>
+        <div><strong>Total ${rp(order.total)}</strong>${order.refund_status && order.refund_status !== 'Tidak Ada' ? `<span class="badge ${order.refund_status === 'Selesai' ? 'text-bg-success' : 'text-bg-info'} ms-2">${order.refund_status === 'Selesai' ? 'Refund selesai' : 'Refund menunggu'}</span>` : ''}</div><a href="#/pesanan/${order.id}" class="btn btn-maroon btn-sm">Lihat Detail Pesanan</a>
       </div>
     </article>`,
                   )

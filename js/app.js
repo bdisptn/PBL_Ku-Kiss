@@ -105,6 +105,15 @@ async function render() {
         }
         const page = r === 'pesanan' && !a ? P.riwayat : P[r || 'home'];
         root.innerHTML = site(page ? page(a) : P.home());
+        if (r === 'produk' && a) {
+            const productCard = document.getElementById(`menu-product-${a}`);
+            if (productCard) {
+                const bounds = productCard.getBoundingClientRect();
+                if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+                    productCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
         if (user?.role === 'customer' && !customerNotificationsLoaded) {
             loadCustomerNotifications()
                 .then(() => {
@@ -124,7 +133,7 @@ async function render() {
     chart();
 }
 window.addEventListener('hashchange', () => {
-    window.scrollTo(0, 0);
+    if (location.hash.slice(2).split('/')[0] !== 'produk') window.scrollTo(0, 0);
     render();
 });
 loadBootstrap()

@@ -29,9 +29,9 @@ const fld = (id, l, v = '', t = 'text') =>
 const val = id => $('#' + id).value;
 
 // Keranjang menyimpan pilihan lokal; checkout mengirim item dan bukti bayar ke API.
-function add(id, buy) {
+function add(id, buy, quantity = 1) {
     const c = cart.find(x => x.id == id);
-    c ? c.qty++ : cart.push({ id, qty: 1, pick: true });
+    c ? (c.qty += quantity) : cart.push({ id, qty: quantity, pick: true });
     save('cart', cart);
     flash('Ditambahkan ke keranjang');
     if (buy) location.hash = '#/keranjang';
