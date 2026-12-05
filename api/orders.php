@@ -321,6 +321,42 @@ function feedback_attachment_view(): never
     exit();
 }
 
+// Menolak penggunaan ulang file bukti pembayaran yang identik tanpa menyimpan
+// hash pada database; advisory lock mencegah unggahan identik lolos bersamaan.
+function ensure_payment_proof_unused(PDO $pdo, string $proofPath): void
+{
+    $proofFile = dirname(__DIR__) . '/' . $proofPath;
+    $proofHash = @hash_file('sha256', $proofFile);
+    if (!is_string($proofHash)) {
+        error_log("KU-KISS: gagal membaca bukti pembayaran $proofPath");
+        throw new ApiException('Bukti pembayaran tidak dapat diperiksa. Silakan coba lagi.', 500);
+    }
+
+    $pdo->prepare('SELECT pg_advisory_xact_lock(hashtext(?))')->execute(['payment-proof:' . $proofHash]);
+    $stmt = $pdo->query('SELECT bukti_pembayaran FROM pesanan WHERE bukti_pembayaran IS NOT NULL');
+    foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $existingPath) {
+        if (
+            !is_string($existingPath) ||
+            !preg_match('#^storage/payments/[a-f0-9]{40}\.(jpg|png|webp)$#', $existingPath)
+        ) {
+            continue;
+        }
+
+        $existingFile = dirname(__DIR__) . '/' . $existingPath;
+        if (!is_file($existingFile)) {
+            continue;
+        }
+        $existingHash = @hash_file('sha256', $existingFile);
+        if (!is_string($existingHash)) {
+            error_log("KU-KISS: gagal membaca bukti pembayaran $existingPath");
+            throw new ApiException('Bukti pembayaran tidak dapat diperiksa. Silakan coba lagi.', 500);
+        }
+        if (hash_equals($proofHash, $existingHash)) {
+            throw new ApiException('Foto sudah pernah dipakai', 409);
+        }
+    }
+}
+
 // Checkout membuat pesanan dan detailnya dalam transaksi database, termasuk
 // validasi batch, produk, metode pengambilan, ongkir, dan bukti pembayaran.
 function order_create(array $user): never
@@ -373,9 +409,13 @@ function order_create(array $user): never
         $address = $district['name'] . "\n" . $streetAddress;
     }
     $proofPath = uploaded_image('proof', 'storage/payments', true);
+    if ($proofPath === null) {
+        throw new ApiException('Bukti pembayaran wajib diunggah.', 422);
+    }
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        ensure_payment_proof_unused($pdo, $proofPath);
         $items = [];
         $subtotal = 0;
         foreach ($validatedItems as $item) {
