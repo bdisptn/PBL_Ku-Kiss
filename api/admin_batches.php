@@ -64,6 +64,91 @@ function create_batch(array $admin): never
     json_response(['message' => 'Batch PO berhasil dibuat dan dibuka.']);
 }
 
+// Membatalkan pesanan yang belum diverifikasi setelah batch ditutup.
+function cancel_unverified_batch_orders(PDO $pdo, int $batchId, string $batchName): int
+{
+    $reason =
+        'Batch PO "' .
+        $batchName .
+        '" ditutup sebelum pembayaran diverifikasi, sehingga pesanan dibatalkan otomatis.';
+    $stmt = $pdo->prepare(
+        "UPDATE pesanan
+         SET status_pesanan = 'Dibatalkan', alasan_pembatalan = ?
+         WHERE id_batch = ?
+           AND status_pembayaran = 'Belum Dibayar'
+           AND status_pesanan NOT IN ('Dibatalkan', 'Pesanan telah diambil', 'Selesai')
+         RETURNING id_pesanan, id_pelanggan",
+    );
+    $stmt->execute([$reason, $batchId]);
+    $cancelledOrders = $stmt->fetchAll();
+    foreach ($cancelledOrders as $order) {
+        notify_customer(
+            $pdo,
+            (int) $order['id_pelanggan'],
+            (int) $order['id_pesanan'],
+            'order_cancelled',
+            'Pesanan dibatalkan otomatis',
+            'Pesanan #' . $order['id_pesanan'] . ' dibatalkan. ' . $reason,
+        );
+    }
+    return count($cancelledOrders);
+}
+
+// Menutup batch lewat tanggal saat ada permintaan API berikutnya.
+function close_expired_batches(PDO $pdo): void
+{
+    $expiredBatch = $pdo
+        ->query(
+            "SELECT 1 FROM batch_po
+             WHERE status_batch = 'dibuka' AND tanggal_tutup < CURRENT_DATE
+             LIMIT 1",
+        )
+        ->fetchColumn();
+    if (!$expiredBatch) {
+        return;
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $batches = $pdo
+            ->query(
+                "SELECT id_batch, nama_batch, tanggal_tutup
+                 FROM batch_po
+                 WHERE status_batch = 'dibuka' AND tanggal_tutup < CURRENT_DATE
+                 ORDER BY id_batch
+                 FOR UPDATE",
+            )
+            ->fetchAll();
+        $closeBatch = $pdo->prepare(
+            "UPDATE batch_po SET status_batch = 'ditutup'
+             WHERE id_batch = ? AND status_batch = 'dibuka' AND tanggal_tutup < CURRENT_DATE",
+        );
+        foreach ($batches as $batch) {
+            $closeBatch->execute([$batch['id_batch']]);
+            if ($closeBatch->rowCount() < 1) {
+                continue;
+            }
+            cancel_unverified_batch_orders($pdo, (int) $batch['id_batch'], $batch['nama_batch']);
+            notify_customers(
+                $pdo,
+                'batch_closed',
+                'Batch PO ditutup otomatis',
+                'Batch "' .
+                    $batch['nama_batch'] .
+                    '" ditutup otomatis setelah tanggal tutup ' .
+                    $batch['tanggal_tutup'] .
+                    '.',
+            );
+        }
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+}
+
 // Menutup batch PO aktif agar pesanan baru tidak masuk ke periode tersebut.
 function close_batch(): never
 {
@@ -75,6 +160,7 @@ function close_batch(): never
     }
 
     $pdo = db();
+    $cancelledOrders = 0;
     $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare(
@@ -96,6 +182,7 @@ function close_batch(): never
             "UPDATE batch_po SET status_batch = 'ditutup'
        WHERE id_batch = ?",
         )->execute([$id]);
+        $cancelledOrders = cancel_unverified_batch_orders($pdo, $id, $batch['name']);
         notify_customers(
             $pdo,
             'batch_closed',
@@ -115,7 +202,12 @@ function close_batch(): never
         }
         throw $error;
     }
-    json_response(['message' => 'Batch PO berhasil ditutup.']);
+    json_response([
+        'message' =>
+            'Batch PO berhasil ditutup. ' .
+            $cancelledOrders .
+            ' pesanan dengan pembayaran belum diverifikasi dibatalkan otomatis.',
+    ]);
 }
 
 // Membuat catatan pengeluaran bahan dari kebutuhan resep satu batch, hanya sekali.

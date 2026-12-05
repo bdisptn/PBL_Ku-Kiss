@@ -52,6 +52,7 @@ async function render() {
                   ? batchIngredientReportDetail(b)
                   : (A[a] || A.dashboard)();
         root.innerHTML = adminLayout(a || 'dashboard', halamanAdmin);
+        updateTableCounts();
         startAdminNotificationPolling();
         if (a === 'penjualan') {
             filterAdminOrders();

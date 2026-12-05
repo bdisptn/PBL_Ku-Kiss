@@ -216,11 +216,13 @@ function menuProductCardBounds() {
                 image: card.querySelector('.ri-img')?.getBoundingClientRect(),
                 copy: card.querySelector('.menu-product-copy')?.getBoundingClientRect(),
                 cartButton: card.querySelector('.menu-product-cart-control button')?.getBoundingClientRect(),
+                expandedPanel: card.querySelector('.menu-product-expanded'),
+                expandedPanelBounds: card.querySelector('.menu-product-expanded')?.getBoundingClientRect(),
             },
         ]),
     );
 }
-function refreshMenuProductCard(id, previousBounds = null, delay = 0) {
+function refreshMenuProductCard(id, previousBounds = null) {
     const product = prod(id);
     const card = document.getElementById(`menu-product-${id}`);
     if (!product || !card) return;
@@ -230,8 +232,8 @@ function refreshMenuProductCard(id, previousBounds = null, delay = 0) {
     const updatedCard = document.getElementById(cardId);
     if (!updatedCard) return;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    const duration = reducedMotion ? 0 : 600;
-    const easing = 'cubic-bezier(0.65, 0, 0.35, 1)';
+    const duration = reducedMotion ? 0 : 520;
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
     const updatedCardBounds = updatedCard.getBoundingClientRect();
     if (!duration) return;
     if (Math.abs(previousBounds.card.height - updatedCardBounds.height) > 1 && updatedCard.animate) {
@@ -248,7 +250,46 @@ function refreshMenuProductCard(id, previousBounds = null, delay = 0) {
                     opacity: 1,
                 },
             ],
-            { duration, delay, easing, fill: 'backwards' },
+            { duration, easing, fill: 'both' },
+        );
+    }
+
+    const nextExpandedPanel = updatedCard.querySelector('.menu-product-expanded');
+    if (previousBounds.expandedPanel && !nextExpandedPanel && previousBounds.expandedPanelBounds) {
+        const panel = previousBounds.expandedPanel;
+        panel.setAttribute('aria-hidden', 'true');
+        panel.inert = true;
+        panel.querySelectorAll('button').forEach(button => {
+            button.tabIndex = -1;
+        });
+        panel.style.position = 'absolute';
+        panel.style.left = `${previousBounds.expandedPanelBounds.left - previousBounds.card.left}px`;
+        panel.style.top = `${previousBounds.expandedPanelBounds.top - previousBounds.card.top}px`;
+        panel.style.width = `${previousBounds.expandedPanelBounds.width}px`;
+        panel.style.height = `${previousBounds.expandedPanelBounds.height}px`;
+        panel.style.margin = '0';
+        panel.style.pointerEvents = 'none';
+        panel.style.zIndex = '2';
+        updatedCard.append(panel);
+        if (panel.animate) {
+            const exitAnimation = panel.animate(
+                [
+                    { opacity: 1, transform: 'translateY(0)' },
+                    { opacity: 0, transform: 'translateY(-8px)' },
+                ],
+                { duration: 220, easing, fill: 'forwards' },
+            );
+            exitAnimation.onfinish = () => panel.remove();
+        } else {
+            panel.remove();
+        }
+    } else if (nextExpandedPanel && !previousBounds.expandedPanel && nextExpandedPanel.animate) {
+        nextExpandedPanel.animate(
+            [
+                { opacity: 0, transform: 'translateY(10px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+            ],
+            { duration: 320, delay: 80, easing, fill: 'both' },
         );
     }
 
@@ -282,7 +323,7 @@ function refreshMenuProductCard(id, previousBounds = null, delay = 0) {
                     },
                     { transform: 'none', opacity: 1 },
                 ],
-                { duration, delay, easing, fill: 'backwards' },
+                { duration, easing, fill: 'both' },
             );
         }
     };
@@ -301,7 +342,7 @@ function toggleMenuProduct(id) {
     if (switchingProducts) {
         refreshMenuProductCard(previousProductId, previousBounds.get(`menu-product-${previousProductId}`));
     }
-    refreshMenuProductCard(productId, previousBounds.get(`menu-product-${productId}`), switchingProducts ? 80 : 0);
+    refreshMenuProductCard(productId, previousBounds.get(`menu-product-${productId}`));
     window.scrollTo(0, scrollPosition);
 }
 function updateMenuProductQuantity(id) {
