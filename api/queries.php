@@ -50,6 +50,51 @@ function ingredient_list(): array
     return $items;
 }
 
+// Komposisi resep per batch; takaran dan biaya per cookie dihitung di frontend.
+function recipe_list(): array
+{
+    $rows = db()
+        ->query(
+            'SELECT recipe.id_resep AS id, recipe.id_produk AS product_id,
+                    product.nama_produk AS product_name, recipe.hasil_cookie AS yield_count,
+                    recipe.is_dummy, detail.id_bahan AS ingredient_id,
+                    ingredient.nama_bahan AS ingredient_name, ingredient.satuan AS unit,
+                    detail.jumlah_bahan AS quantity, detail.harga_bahan AS batch_cost
+             FROM resep_produk recipe
+             JOIN produk product ON product.id_produk = recipe.id_produk
+             LEFT JOIN detail_resep detail ON detail.id_resep = recipe.id_resep
+             LEFT JOIN bahan_baku ingredient ON ingredient.id_bahan = detail.id_bahan
+             ORDER BY product.id_produk, ingredient.nama_bahan',
+        )
+        ->fetchAll();
+    $recipesById = [];
+    foreach ($rows as $row) {
+        $id = (int) $row['id'];
+        if (!isset($recipesById[$id])) {
+            $recipesById[$id] = [
+                'id' => $id,
+                'product_id' => (int) $row['product_id'],
+                'product_name' => $row['product_name'],
+                'yield_count' => (int) $row['yield_count'],
+                'is_dummy' => $row['is_dummy'] === true
+                    || $row['is_dummy'] === 1
+                    || in_array(strtolower((string) $row['is_dummy']), ['1', 't', 'true'], true),
+                'ingredients' => [],
+            ];
+        }
+        if ($row['ingredient_id'] !== null) {
+            $recipesById[$id]['ingredients'][] = [
+                'ingredient_id' => (int) $row['ingredient_id'],
+                'ingredient_name' => $row['ingredient_name'],
+                'unit' => $row['unit'],
+                'quantity' => (float) $row['quantity'],
+                'batch_cost' => (float) $row['batch_cost'],
+            ];
+        }
+    }
+    return array_values($recipesById);
+}
+
 // Wilayah beserta tarif ongkir yang tersedia untuk checkout.
 function delivery_area_list(): array
 {
@@ -67,7 +112,8 @@ function batch_list(): array
     return db()
         ->query(
             'SELECT id_batch AS id, nama_batch AS name, tanggal_buka AS start_date,
-            tanggal_tutup AS end_date, status_batch AS status
+            tanggal_tutup AS end_date, status_batch AS status,
+            bahan_baku_dibelanjakan_pada AS materials_purchased_at
      FROM batch_po ORDER BY tanggal_buka DESC, id_batch DESC',
         )
         ->fetchAll();
@@ -83,7 +129,9 @@ function batch_product_recap(): array
      FROM pesanan o
      JOIN batch_po b ON b.id_batch = o.id_batch
      JOIN detail_pesanan d ON d.id_pesanan = o.id_pesanan
-     WHERE o.status_pembayaran = 'Lunas' AND o.status_refund <> 'Selesai'
+     WHERE o.status_pembayaran = 'Lunas'
+       AND o.status_pesanan <> 'Dibatalkan'
+       AND o.status_refund <> 'Selesai'
      GROUP BY b.id_batch, d.id_produk, d.nama_produk
      ORDER BY b.id_batch DESC, d.nama_produk",
         )
@@ -110,7 +158,7 @@ function order_list(?int $customerId): array
                  o.alasan_pembatalan AS cancellation_reason,
                  CASE WHEN o.alasan_pembatalan IS NOT NULL THEN 'customer' ELSE '' END AS cancelled_by,
                  o.bukti_sebelum_path AS evidence_before_path,
-                 o.bukti_sesudah_path AS evidence_after_path,
+                 CASE WHEN o.metode_pengambilan = 'delivery' THEN o.bukti_sesudah_path END AS evidence_after_path,
                  CASE WHEN EXISTS (
                    SELECT 1 FROM feedback f WHERE f.id_pesanan = o.id_pesanan
                  ) THEN 1 ELSE 0 END AS has_feedback,

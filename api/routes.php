@@ -243,6 +243,7 @@ try {
                 'expense-save',
                 'batch-create',
                 'batch-close',
+                'batch-ingredients-purchase',
                 'category-delete',
                 'expense-delete',
                 'order-payment',
@@ -251,6 +252,8 @@ try {
                 'order-evidence-save',
                 'ingredient-save',
                 'ingredient-delete',
+                'recipe-save',
+                'recipe-delete',
                 'feedback-attachment',
             ],
             true,
@@ -266,6 +269,9 @@ try {
     }
     if ($action === 'batch-close' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         close_batch();
+    }
+    if ($action === 'batch-ingredients-purchase' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        purchase_batch_ingredients();
     }
     if ($action === 'product-save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         save_product();
@@ -290,6 +296,12 @@ try {
     }
     if ($action === 'ingredient-delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         delete_record('ingredient');
+    }
+    if ($action === 'recipe-save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        save_recipe();
+    }
+    if ($action === 'recipe-delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        delete_recipe();
     }
     if ($action === 'order-payment' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         update_order('payment', require_admin());

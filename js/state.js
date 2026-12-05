@@ -11,9 +11,20 @@ const toggleAuthPassword = (id, button) => {
     button.innerHTML = input.type === 'password' ? '<i class="bi bi-eye"></i>' : '<i class="bi bi-eye-slash"></i>';
     button.setAttribute('aria-label', input.type === 'password' ? 'Tampilkan password' : 'Sembunyikan password');
 };
-const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID') + ',00';
+const rp = n =>
+    'Rp ' +
+    Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const load = (k, d) => JSON.parse(localStorage.getItem(k) || 'null') || d,
     save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const POST_LOGIN_DESTINATION_KEY = 'postLoginDestination';
+const savePostLoginDestination = destination => {
+    if (destination === '#/keranjang') sessionStorage.setItem(POST_LOGIN_DESTINATION_KEY, destination);
+};
+const takePostLoginDestination = role => {
+    const destination = sessionStorage.getItem(POST_LOGIN_DESTINATION_KEY);
+    sessionStorage.removeItem(POST_LOGIN_DESTINATION_KEY);
+    return role === 'customer' && destination === '#/keranjang' ? destination : null;
+};
 const escapeHTML = value =>
     String(value ?? '').replace(
         /[&<>"']/g,
@@ -81,6 +92,7 @@ let products = [],
     outs = [],
     batches = [],
     batchProductRecap = [],
+    recipes = [],
     deliveryAreas = [];
 let cart = load('cart', []),
     user = null,
@@ -90,10 +102,9 @@ let cart = load('cart', []),
     ordersLoaded = false;
 let ingredients = [];
 const BAHAN_UNITS = ['gram', 'pcs', 'ml'];
-// TODO: ganti stok, satuan, dan rekap pemakaian lokal ini dengan endpoint asli.
+// TODO: ganti stok dan satuan lokal ini dengan endpoint asli.
 let mockIngredientStocks = load('mockIngredientStocks', {}),
-    mockIngredientUnits = load('mockIngredientUnits', {}),
-    batchIngredientConsumption = load('mockBatchIngredientConsumption', []);
+    mockIngredientUnits = load('mockIngredientUnits', {});
 let adminNotificationItems = [];
 let adminFeedbackItems = [];
 let q = '',
@@ -210,6 +221,8 @@ async function loadAdminData() {
     outs = data.expenses.map(value => ({
         id: Number(value.id),
         batchId: Number(value.batch_id),
+        type: value.type || 'Bahan Baku',
+        isBatchPurchase: Boolean(value.batch_purchase),
         bulan: value.expense_date.slice(0, 7),
         tanggal: value.expense_date,
         ingredientId: Number(value.ingredient_id || 0),
@@ -244,6 +257,20 @@ async function loadAdminData() {
             available: stockQuantity > 0,
         };
     });
+    recipes = (data.recipes || []).map(value => ({
+        id: Number(value.id),
+        productId: Number(value.product_id),
+        productName: value.product_name,
+        yieldCount: Number(value.yield_count),
+        isDummy: Boolean(value.is_dummy),
+        ingredients: (value.ingredients || []).map(item => ({
+            ingredientId: Number(item.ingredient_id),
+            ingredientName: item.ingredient_name,
+            unit: item.unit || '',
+            quantity: Number(item.quantity),
+            batchCost: Number(item.batch_cost),
+        })),
+    }));
     save('mockIngredientStocks', mockIngredientStocks);
     save('mockIngredientUnits', mockIngredientUnits);
     batches = data.batches.map(value => ({
@@ -252,6 +279,7 @@ async function loadAdminData() {
         mulai: value.start_date,
         selesai: value.end_date,
         status: value.status,
+        materialsPurchasedAt: value.materials_purchased_at || '',
     }));
     batchProductRecap = data.batch_product_recap.map(value => ({
         batchId: Number(value.batch_id),
