@@ -18,6 +18,10 @@ const orderBatch = order => {
     return batches.find(batch => batch.id === Number(order.batch_id)) || null;
 };
 const batchOrders = batch => orders.filter(order => orderBatch(order)?.id === batch.id);
+const batchExpenses = batch =>
+    outs
+        .filter(expense => expense.batchId === batch.id)
+        .reduce((total, expense) => total + expense.jumlah, 0);
 const incomeForMonth = month => paidOrderIncome(orders.filter(order => order.tgl.startsWith(month)));
 const expensesForMonth = month =>
     outs.filter(expense => expense.bulan === month).reduce((total, expense) => total + expense.jumlah, 0);
@@ -361,9 +365,9 @@ const A = {
     batch: () => {
         const today = new Date().toLocaleDateString('sv-SE');
         return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h4 class="mb-0">Batch PO</h4><button class="btn btn-info btn-sm text-white" onclick="batchForm()">+ Buat &amp; Buka Batch PO</button></div>
-      <p class="text-muted mt-2">Pelanggan dapat checkout hanya selama tanggal batch yang berstatus dibuka. Pemasukan dihitung dari pesanan lunas yang terhubung langsung ke batch.</p>
+      <p class="text-muted mt-2">Pelanggan dapat checkout hanya selama tanggal batch yang berstatus dibuka. Pemasukan dan pengeluaran dihitung dari catatan yang terhubung langsung ke batch.</p>
       ${batches.length ? tbl(
-          ['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Pemasukan', 'Status', 'Aksi'],
+          ['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Pemasukan', 'Pengeluaran', 'Status', 'Aksi'],
           batches.map((batch, i) => {
               const status =
                   batch.status === 'dibuka' && today < batch.mulai
@@ -378,7 +382,7 @@ const A = {
                       ? `<button class="btn btn-sm btn-danger" onclick="closeBatch(${batch.id})">Tutup Batch</button>`
                       : '-';
               const income = paidOrderIncome(batchOrders(batch));
-              return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${rp(income)}</td><td>${batchHtml(status)}</td><td>${action}</td></tr>`;
+              return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${rp(income)}</td><td>${rp(batchExpenses(batch))}</td><td>${batchHtml(status)}</td><td>${action}</td></tr>`;
           }),
           '',
           true,
@@ -828,8 +832,7 @@ function recipesPage() {
             };
             const badge = recipe?.isDummy ? '<span class="badge text-bg-warning ms-2">Data dummy</span>' : '';
             const actions = recipe
-                ? `<button class="btn btn-sm btn-outline-primary" onclick="recipeForm(${product.id})">Edit resep</button>
-                   <button class="btn btn-sm btn-outline-danger" onclick="deleteRecipe(${product.id})">Hapus resep</button>`
+                ? `<button class="btn btn-sm btn-outline-primary" onclick="recipeForm(${product.id})">Edit resep</button>`
                 : `<button class="btn btn-sm btn-maroon" onclick="recipeForm(${product.id})">Tambah resep</button>`;
             return `<section class="recipe-card box3d p-3 mt-3" data-product-id="${product.id}" data-recipe-name="${batchHtml(product.nama.toLowerCase())}" ${product.id === defaultProduct?.id ? '' : 'hidden'}>
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
