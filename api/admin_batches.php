@@ -223,7 +223,8 @@ function purchase_batch_ingredients(): never
     $pdo->beginTransaction();
     try {
         $batchStmt = $pdo->prepare(
-            'SELECT status_batch AS status, bahan_baku_dibelanjakan_pada AS purchased_at
+            'SELECT nama_batch AS name, status_batch AS status,
+                    bahan_baku_dibelanjakan_pada AS purchased_at
              FROM batch_po WHERE id_batch = ? FOR UPDATE',
         );
         $batchStmt->execute([$batchId]);
@@ -345,12 +346,6 @@ function purchase_batch_ingredients(): never
         }
 
         ksort($materials);
-        $insert = $pdo->prepare(
-            "INSERT INTO pengeluaran
-                (id_batch, id_bahan, jenis_pengeluaran, keterangan, total_pengeluaran,
-                 jumlah_bahan, satuan_bahan, is_belanja_rekap, tanggal_pengeluaran)
-             VALUES (?, ?, 'Bahan Baku', ?, ?, ?, ?, TRUE, CURRENT_DATE)",
-        );
         $totalCost = 0.0;
         foreach ($materials as $material) {
             $requiredQuantity = $material['quantity'];
@@ -373,16 +368,23 @@ function purchase_batch_ingredients(): never
             ) {
                 throw new ApiException('Jumlah atau biaya belanja bahan melewati batas penyimpanan.', 422);
             }
-            $insert->execute([
-                $batchId,
-                $material['id'],
-                $material['name'],
-                number_format($purchaseCost, 2, '.', ''),
-                number_format($purchaseQuantity, 4, '.', ''),
-                $material['unit'],
-            ]);
             $totalCost += $purchaseCost;
         }
+
+        if (!is_finite($totalCost) || $totalCost < 0 || $totalCost > 9999999999.99) {
+            throw new ApiException('Total biaya belanja melewati batas penyimpanan.', 422);
+        }
+        $expenseInsert = $pdo->prepare(
+            "INSERT INTO pengeluaran
+                (id_batch, id_bahan, jenis_pengeluaran, keterangan, total_pengeluaran,
+                 jumlah_bahan, satuan_bahan, is_belanja_rekap, tanggal_pengeluaran)
+             VALUES (?, NULL, 'Bahan Baku', ?, ?, NULL, NULL, TRUE, CURRENT_DATE)",
+        );
+        $expenseInsert->execute([
+            $batchId,
+            'Rekap Bahan Baku Batch ' . $batch['name'],
+            number_format($totalCost, 2, '.', ''),
+        ]);
 
         $pdo->prepare(
             'UPDATE batch_po SET bahan_baku_dibelanjakan_pada = CURRENT_TIMESTAMP
@@ -397,7 +399,7 @@ function purchase_batch_ingredients(): never
     }
 
     json_response([
-        'message' => 'Belanja bahan berhasil dicatat sebagai pengeluaran untuk batch ini.',
+        'message' => 'Belanja bahan berhasil dicatat dalam satu pengeluaran rekap untuk batch ini.',
         'total_amount' => round($totalCost, 2),
     ]);
 }

@@ -1127,7 +1127,7 @@ function purchaseBatchIngredients(batchId) {
         .join('');
     modal(
         'Konfirmasi Belanja Bahan',
-        `<p>Belanja bahan untuk batch <strong>${escapeHTML(batch.nama)}</strong>? Setelah dikonfirmasi, satu catatan pengeluaran akan dibuat per bahan pada tanggal hari ini.</p>
+        `<p>Belanja bahan untuk batch <strong>${escapeHTML(batch.nama)}</strong>? Setelah dikonfirmasi, satu catatan pengeluaran ringkasan akan dibuat hari ini dengan keterangan <strong>Rekap Bahan Baku Batch ${escapeHTML(batch.nama)}</strong>.</p>
         <ul class="mb-2">${materialList}</ul>
         <p class="mb-0"><strong>Total biaya: ${formatReportCurrency(report.totalCost)}</strong></p>
         <small class="text-muted">Resep dummy tidak dapat dibelanjakan. Konfirmasi hanya dapat dilakukan satu kali untuk setiap batch.</small>`,
@@ -1224,11 +1224,7 @@ function chart() {
             .filter(batch => batch.mulai.slice(0, 7) === selectedMonth)
             .sort((a, b) => a.mulai.localeCompare(b.mulai) || a.id - b.id);
         const incomeByBatch = monthBatches.map(batch => paidOrderIncome(batchOrders(batch)));
-        const expensesByBatch = monthBatches.map(batch =>
-            outs
-                .filter(expense => expense.batchId === batch.id)
-                .reduce((total, expense) => total + expense.jumlah, 0),
-        );
+        const expensesByBatch = monthBatches.map(batch => batchExpenses(batch));
         const profitByBatch = incomeByBatch.map((income, index) => income - expensesByBatch[index]);
         const incomeTotal = incomeByBatch.reduce((total, value) => total + value, 0);
         const expensesTotal = expensesByBatch.reduce((total, value) => total + value, 0);
