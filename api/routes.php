@@ -3,6 +3,9 @@ $action = $_GET['action'] ?? '';
 // Router API: memetakan action dan metode HTTP ke autentikasi, data pelanggan,
 // aksi pesanan, fitur notifikasi, atau operasi admin.
 try {
+    if ($action !== 'batch-close') {
+        close_expired_batches(db());
+    }
     if ($action === 'proof') {
         payment_proof(require_user());
     }

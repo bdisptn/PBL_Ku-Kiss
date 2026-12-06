@@ -271,12 +271,13 @@ textarea,
 }
 
 .menu-product-card {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     margin-bottom: 16px;
     overflow: hidden;
-    transition: box-shadow 0.6s cubic-bezier(0.65, 0, 0.35, 1);
+    transition: box-shadow 0.52s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .menu-product-card:hover {
@@ -1062,7 +1063,8 @@ body.admin-menu-open {
 }
 
 .pg span,
-.pg b {
+.pg b,
+.pg button {
     padding: 2px 8px;
     border: 1px solid #aaa;
     font-size: 14px;
@@ -1072,6 +1074,16 @@ body.admin-menu-open {
 .pg b {
     color: #fff;
     background: var(--maroon);
+}
+
+.pg button {
+    color: inherit;
+    background: #fff;
+}
+
+.pg button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .stat {

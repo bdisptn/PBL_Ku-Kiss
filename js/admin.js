@@ -100,6 +100,7 @@ function filterPurchaseRankings() {
     const customerRows = customers
         .map((customer, index) => ({ ...customer, rank: index + 1 }))
         .filter(customer => customer.searchText.includes(customerSearch))
+        .slice(0, 3)
         .map(
             customer =>
                 `<article class="purchase-ranking-item">
@@ -115,6 +116,7 @@ function filterPurchaseRankings() {
     const productRows = products
         .map((product, index) => ({ ...product, rank: index + 1 }))
         .filter(product => product.name.toLocaleLowerCase().includes(productSearch))
+        .slice(0, 3)
         .map(
             product =>
                 `<article class="purchase-ranking-item purchase-ranking-product">
@@ -331,7 +333,9 @@ const A = {
                 (p, i) =>
                     `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td><span class="badge ${p.active ? 'bg-success' : 'bg-secondary'}">${p.active ? 'Ready' : 'Tidak ready'}</span></td><td><button class="btn btn-sm ${p.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="setProductAvailability(${p.id}, ${!p.active})">${p.active ? 'Sembunyikan' : 'Tampilkan'}</button> <button class="btn btn-sm btn-warning text-white" onclick="prodForm(${p.id})"><i class="bi bi-pencil-fill"></i></button></td></tr>`,
             ),
-        )}`,
+        '',
+        true,
+    )}`,
     rekap: () => {
         const rows = [];
         batches.forEach((batch, batchIndex) => {
@@ -341,18 +345,18 @@ const A = {
             const batchCells = `<td rowspan="${rowSpan}" class="admin-row-number align-middle">${batchIndex + 1}</td><td rowspan="${rowSpan}" class="align-middle">${batchHtml(batch.nama)}</td><td rowspan="${rowSpan}" class="align-middle">${batchHtml(batch.mulai)}</td><td rowspan="${rowSpan}" class="align-middle">${batchHtml(batch.selesai)}</td>`;
             if (!productsInBatch.length) {
                 rows.push(
-                    `<tr class="${groupColor}">${batchCells}<td colspan="2" class="text-muted align-middle">Belum ada pesanan lunas</td></tr>`,
+                    `<tr data-page-group="${batch.id}" class="${groupColor}">${batchCells}<td colspan="2" class="text-muted align-middle">Belum ada pesanan lunas</td></tr>`,
                 );
                 return;
             }
             productsInBatch.forEach((item, index) =>
                 rows.push(
-                    `<tr class="${groupColor}">${index === 0 ? batchCells : ''}<td class="align-middle">${batchHtml(item.nama)}</td><td class="align-middle">${item.jumlah}</td></tr>`,
+                    `<tr data-page-group="${batch.id}" class="${groupColor}">${index === 0 ? batchCells : ''}<td class="align-middle">${batchHtml(item.nama)}</td><td class="align-middle">${item.jumlah}</td></tr>`,
                 ),
             );
         });
         return `<div><h4 class="mb-1">Rekap Pesanan per Batch PO</h4><p class="text-muted mb-0">Menampilkan jumlah setiap produk dari pesanan yang sudah lunas.</p></div>
-      ${tbl(['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Nama Produk', 'Jumlah Pesanan Lunas'], rows, 'admin-recap-table')}`;
+      ${tbl(['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Nama Produk', 'Jumlah Pesanan Lunas'], rows, 'admin-recap-table', true, 5, 'groups', batches.length)}`;
     },
     batch: () => {
         const today = new Date().toLocaleDateString('sv-SE');
@@ -376,6 +380,8 @@ const A = {
               const income = paidOrderIncome(batchOrders(batch));
               return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${rp(income)}</td><td>${batchHtml(status)}</td><td>${action}</td></tr>`;
           }),
+          '',
+          true,
       ) : '<div class="box3d p-3 text-muted">Belum ada data batch PO.</div>'}`;
     },
     resep: () => recipesPage(),
@@ -394,7 +400,7 @@ const A = {
         </tr>`;
         });
         return `<h4>Feedback Pelanggan</h4><p class="text-muted">Kritik, saran, dan masukan dari pelanggan.</p>
-     ${rows.length ? tbl(['No.', 'Pelanggan', 'Pesanan', 'Feedback', 'Lampiran', 'Waktu', 'Status'], rows) : '<div class="alert alert-info">Belum ada feedback yang diterima.</div>'}`;
+     ${rows.length ? tbl(['No.', 'Pelanggan', 'Pesanan', 'Feedback', 'Lampiran', 'Waktu', 'Status'], rows, '', true) : '<div class="alert alert-info">Belum ada feedback yang diterima.</div>'}`;
     },
     notifikasi: () =>
         `<div class="admin-notifications-page"><div class="mb-3"><h4 class="mb-1">Notifikasi Admin</h4><p class="text-muted mb-0">Pemberitahuan pesanan, pembatalan, dan feedback terbaru.</p></div>${adminNotificationPanel()}</div>`,
@@ -420,9 +426,9 @@ const A = {
                 <td>${rp(expense.jumlah)}</td><td>${actions}</td></tr>`;
         });
         return `<h4>Laporan Pemasukan dan Pengeluaran</h4><p class="text-muted">Pemasukan dihitung dari pesanan lunas. Total keuntungan merupakan pemasukan dikurangi pengeluaran.</p>
-      <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows)}</section>
+      <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows, '', true)}</section>
       <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih jenis pengeluaran; pembelian bahan dari rekap akan tercatat otomatis setelah dikonfirmasi.</p></div><button class="btn btn-info btn-sm text-white" onclick="outForm()"><i class="bi bi-plus-lg"></i> Tambah pengeluaran</button></div>
-      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>`;
+      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>`;
     },
 };
 
@@ -444,6 +450,8 @@ function reportDetail(bulan) {
             (order, index) =>
                 `<tr><td>${index + 1}</td><td>${formatDateTime(order.tgl)}</td><td>${batchHtml(order.nama)}</td><td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${batchHtml(order.payment_status)}</td><td>${order.payment_status === 'Lunas' ? rp(order.total) : '<span class="text-muted">Belum masuk pemasukan</span>'}</td></tr>`,
         ),
+        '',
+        true,
     )}
     <div class="table-responsive mt-3"><table class="table table-bordered tbl"><tbody>
       <tr><th class="report-total">Total uang masuk</th><td>${rp(masuk)}</td></tr>
@@ -455,10 +463,18 @@ function reportDetail(bulan) {
 
 const acts = (e, d) =>
     `<button class="btn btn-sm btn-warning text-white" onclick="${e}"><i class="bi bi-pencil-fill"></i></button> <button class="btn btn-sm btn-danger" onclick="${d}"><i class="bi bi-trash-fill"></i></button>`;
-const pager = n =>
-    `<div class="d-flex justify-content-between small my-2"><span class="pager-count" data-total="${n}">Menampilkan ${n ? 1 : 0} sampai ${n} dari ${n} Data</span><div class="pg"><span>Sebelumnya</span><b>1</b><span>Selanjutnya</span></div></div>`;
-const tbl = (h, rows, tableClass = '') =>
-    `<div class="table-responsive mt-2"><table class="table table-bordered table-striped tbl align-middle ${tableClass}"><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager(rows.length)}`;
+const pager = (n, paginated = false, pageSize = 10, pageUnit = 'Data') =>
+    `<div class="d-flex justify-content-between small my-2" ${paginated ? 'data-table-pager' : ''}><span class="pager-count" data-total="${n}">Menampilkan ${n ? 1 : 0} sampai ${n} dari ${n} ${pageUnit}</span><div class="pg">${paginated ? `<button type="button" onclick="changeTablePage(this,-1)" aria-label="Halaman sebelumnya" disabled>Sebelumnya</button><b class="pager-page" aria-live="polite">1 / ${Math.max(1, Math.ceil(n / pageSize))}</b><button type="button" onclick="changeTablePage(this,1)" aria-label="Halaman selanjutnya" ${n > pageSize ? '' : 'disabled'}>Selanjutnya</button>` : '<span>Sebelumnya</span><b>1</b><span>Selanjutnya</span>'}</div></div>`;
+const tbl = (
+    h,
+    rows,
+    tableClass = '',
+    paginated = false,
+    pageSize = 10,
+    pageMode = 'rows',
+    pageItemCount = rows.length,
+) =>
+    `<div class="table-responsive mt-2"><table class="table table-bordered table-striped tbl align-middle ${tableClass}" ${paginated ? `data-page-size="${pageSize}" data-page-mode="${pageMode}" data-current-page="1"` : ''}><thead><tr>${h.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>${pager(pageItemCount, paginated, pageSize, pageMode === 'groups' ? 'Batch' : 'Data')}`;
 const DELIVERY_ST = ['Diproses', 'Disiapkan', 'Siap Diantar', 'Sedang Diantar', 'Telah Diterima', 'Selesai'];
 const PICKUP_ST = ['Diproses', 'Disiapkan', 'Siap Diambil', 'Pesanan telah diambil', 'Selesai'];
 const STC = ['secondary', 'primary', 'warning', 'info', 'success', 'success'];
@@ -547,6 +563,7 @@ const sales = ({ limit } = {}) => {
               ],
               rows,
               'admin-orders-table',
+              true,
           )
         : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada pesanan pelanggan.</div>';
 };
@@ -670,10 +687,49 @@ function updateTableCounts() {
         const countLabel = table.parentElement.nextElementSibling?.querySelector('.pager-count');
         if (!countLabel) return;
         const rows = [...table.querySelectorAll('tbody tr')];
-        const visible = rows.filter(row => !row.hidden).length;
+        const visibleRows = rows.filter(row => !row.hidden);
+        const visible = visibleRows.length;
+        const pageSize = Number(table.dataset.pageSize);
+        if (pageSize) {
+            const isGroupPagination = table.dataset.pageMode === 'groups';
+            const pageItems = isGroupPagination
+                ? [...new Set(visibleRows.map(row => row.dataset.pageGroup))]
+                : visibleRows;
+            const itemCount = pageItems.length;
+            const pageCount = Math.max(1, Math.ceil(itemCount / pageSize));
+            const currentPage = Math.min(
+                Math.max(1, Number(table.dataset.currentPage) || 1),
+                pageCount,
+            );
+            const startIndex = (currentPage - 1) * pageSize;
+            const currentItems = new Set(pageItems.slice(startIndex, startIndex + pageSize));
+            const pageRows = isGroupPagination
+                ? new Set(visibleRows.filter(row => currentItems.has(row.dataset.pageGroup)))
+                : currentItems;
+            table.dataset.currentPage = String(currentPage);
+            rows.forEach(row => row.classList.toggle('d-none', !pageRows.has(row)));
+            countLabel.dataset.total = String(itemCount);
+            countLabel.textContent = `Menampilkan ${itemCount ? startIndex + 1 : 0} sampai ${Math.min(startIndex + pageSize, itemCount)} dari ${itemCount} ${isGroupPagination ? 'Batch' : 'Data'}`;
+            const pagerElement = table.parentElement.nextElementSibling;
+            const pageLabel = pagerElement.querySelector('.pager-page');
+            const previousButton = pagerElement.querySelector('[aria-label="Halaman sebelumnya"]');
+            const nextButton = pagerElement.querySelector('[aria-label="Halaman selanjutnya"]');
+            if (pageLabel) pageLabel.textContent = `${currentPage} / ${pageCount}`;
+            if (previousButton) previousButton.disabled = currentPage <= 1;
+            if (nextButton) nextButton.disabled = currentPage >= pageCount;
+            return;
+        }
         const total = Number(countLabel.dataset.total);
         countLabel.textContent = `Menampilkan ${visible ? 1 : 0} sampai ${visible} dari ${total} Data`;
     });
+}
+
+function changeTablePage(button, direction) {
+    const pagerElement = button.closest('[data-table-pager]');
+    const table = pagerElement?.previousElementSibling?.querySelector('table[data-page-size]');
+    if (!table) return;
+    table.dataset.currentPage = String((Number(table.dataset.currentPage) || 1) + direction);
+    updateTableCounts();
 }
 
 function adminGlobalSearch(value) {
@@ -683,9 +739,39 @@ function adminGlobalSearch(value) {
     if (page === 'bahan') return filterIngredients();
     const query = value.trim().toLowerCase();
     if (page === 'resep') {
-        $$('.recipe-card').forEach(card => {
-            card.hidden = query && !card.dataset.recipeName.includes(query);
+        const options = $$('.recipe-option');
+        options.forEach(option => {
+            option.hidden = query && !option.dataset.recipeName.includes(query);
         });
+        const selectedOption = options.find(
+            option => !option.hidden && option.getAttribute('aria-pressed') === 'true',
+        );
+        if (selectedOption) return;
+        const firstVisibleOption = options.find(option => !option.hidden);
+        if (firstVisibleOption) {
+            selectRecipe(firstVisibleOption.dataset.productId);
+        } else {
+            $$('.recipe-card').forEach(card => {
+                card.hidden = true;
+            });
+        }
+        return;
+    }
+    const recapTable = $('.admin-recap-table');
+    if (recapTable) {
+        const groups = new Map();
+        recapTable.querySelectorAll('tbody tr[data-page-group]').forEach(row => {
+            const group = groups.get(row.dataset.pageGroup) || [];
+            group.push(row);
+            groups.set(row.dataset.pageGroup, group);
+        });
+        groups.forEach(group => {
+            const matches = !query || group.some(row => row.textContent.toLowerCase().includes(query));
+            group.forEach(row => {
+                row.hidden = !matches;
+            });
+        });
+        updateTableCounts();
         return;
     }
     $$('.admin-card tbody tr').forEach(row => {
@@ -698,8 +784,30 @@ function ingredientStatus(ingredient) {
     return Number(ingredient.stockQuantity) > 0 ? 'tersedia' : 'habis';
 }
 
+function selectRecipe(productId) {
+    const selectedProductId = Number(productId);
+    $$('.recipe-card').forEach(card => {
+        card.hidden = Number(card.dataset.productId) !== selectedProductId;
+    });
+    $$('.recipe-option').forEach(option => {
+        const selected = Number(option.dataset.productId) === selectedProductId;
+        option.classList.toggle('btn-maroon', selected);
+        option.classList.toggle('btn-outline-maroon', !selected);
+        option.setAttribute('aria-pressed', String(selected));
+    });
+}
+
 function recipesPage() {
-    const productSections = products.map(
+    const defaultProduct = products.find(product => product.kode === 'COO-ORI-001') || products[0];
+    const recipeProducts = defaultProduct
+        ? [defaultProduct, ...products.filter(product => product.id !== defaultProduct.id)]
+        : products;
+    const recipeOptions = recipeProducts.map(product => {
+        const selected = product.id === defaultProduct?.id;
+        const label = product.nama.replace(/^Cookies Varian\s*/i, '');
+        return `<button type="button" class="btn btn-sm ${selected ? 'btn-maroon' : 'btn-outline-maroon'} recipe-option" data-product-id="${product.id}" data-recipe-name="${batchHtml(product.nama.toLowerCase())}" aria-pressed="${selected}" onclick="selectRecipe(${product.id})">${batchHtml(label)}</button>`;
+    });
+    const productSections = recipeProducts.map(
         product => {
             const recipe = recipes.find(item => item.productId === product.id);
             const table = (perCookie) => {
@@ -723,7 +831,7 @@ function recipesPage() {
                 ? `<button class="btn btn-sm btn-outline-primary" onclick="recipeForm(${product.id})">Edit resep</button>
                    <button class="btn btn-sm btn-outline-danger" onclick="deleteRecipe(${product.id})">Hapus resep</button>`
                 : `<button class="btn btn-sm btn-maroon" onclick="recipeForm(${product.id})">Tambah resep</button>`;
-            return `<section class="recipe-card box3d p-3 mt-3" data-recipe-name="${batchHtml(product.nama.toLowerCase())}">
+            return `<section class="recipe-card box3d p-3 mt-3" data-product-id="${product.id}" data-recipe-name="${batchHtml(product.nama.toLowerCase())}" ${product.id === defaultProduct?.id ? '' : 'hidden'}>
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                     <h5 class="mb-0">${batchHtml(product.nama)}${badge}</h5><div class="d-flex gap-2">${actions}</div>
                 </div>
@@ -735,7 +843,7 @@ function recipesPage() {
     return `<div><h4 class="mb-1">Resep Kue</h4><p class="text-muted mb-0">Kelola jumlah bahan dan harga untuk satu batch serta untuk satu cookie. Data contoh ditandai sebagai dummy.</p></div>
     ${
         productSections.length
-            ? productSections.join('')
+            ? `<div class="d-flex flex-wrap align-items-center gap-2 mt-3" role="group" aria-label="Pilih jenis resep"><span class="small fw-semibold">Jenis resep:</span>${recipeOptions.join('')}</div>${productSections.join('')}`
             : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada produk kue untuk ditampilkan.</div>'
     }`;
 }
@@ -750,7 +858,6 @@ function batchIngredientNeedSummary(batchId) {
                 ...item,
                 recipe,
                 hasRecipe,
-                recipeStatus: !hasRecipe ? 'Resep belum tersedia' : recipe.isDummy ? 'Data dummy' : 'Resep asli',
             };
         });
     const missingRecipes = ordersByProduct.filter(item => !item.hasRecipe);
@@ -808,6 +915,8 @@ function batchIngredientNeedSummary(batchId) {
 
 const formatReportQuantity = value =>
     Number(value).toLocaleString('id-ID', { maximumFractionDigits: 4 });
+const formatReportQuantityTwoDecimals = value =>
+    Number(value).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatReportCurrency = value =>
     `Rp ${Number(value).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -827,8 +936,8 @@ function ingredientsPage() {
     });
     return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><h4 class="mb-1">Bahan Baku</h4><p class="text-muted mb-0">Kelola bahan baku dan lihat rekap kebutuhan berdasarkan pesanan per batch PO.</p></div><button class="btn btn-maroon btn-sm" onclick="ingredientForm()"><i class="bi bi-plus-lg me-1"></i>Tambah bahan</button></div>
     <div class="d-flex flex-wrap gap-2 mt-3"><select id="ingredientStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterIngredients()"><option value="">Semua ketersediaan</option><option value="tersedia">Tersedia</option><option value="habis">Habis</option></select></div>
-    <div id="ingredientTable">${rows.length ? tbl(['No.', 'Nama bahan', 'Stok', 'Status', 'Aksi'], rows) : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada data bahan baku.</div>'}</div>
-    <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
+    <div id="ingredientTable">${rows.length ? tbl(['No.', 'Nama bahan', 'Stok', 'Status', 'Aksi'], rows, '', true) : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada data bahan baku.</div>'}</div>
+    <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
 }
 
 function batchIngredientReportDetail(batchId) {
@@ -839,17 +948,17 @@ function batchIngredientReportDetail(batchId) {
     }
     const report = batchIngredientNeedSummary(batch.id);
     const productRows = report.ordersByProduct.map(
-        (item, index) => `<tr><td>${index + 1}</td><td>${batchHtml(item.product_name)}</td><td>${formatReportQuantity(item.jumlah)} cookies</td><td>${item.recipeStatus}</td></tr>`,
+        (item, index) => `<tr><td>${index + 1}</td><td>${batchHtml(item.nama)}</td><td>${formatReportQuantity(item.jumlah)} cookies</td></tr>`,
     );
     const materialRows = report.materials.map(
-        (item, index) => `<tr><td>${index + 1}</td><td>${batchHtml(item.name)}</td><td>${formatReportQuantity(item.quantity)} ${batchHtml(item.unit)}</td><td>${formatReportQuantity(item.purchaseQuantity)} ${batchHtml(item.unit)}</td><td>${formatReportCurrency(item.cost)}</td></tr>`,
+        (item, index) => `<tr><td>${index + 1}</td><td>${batchHtml(item.name)}</td><td>${formatReportQuantityTwoDecimals(item.quantity)} ${batchHtml(item.unit)}</td><td>${formatReportQuantityTwoDecimals(item.purchaseQuantity)} ${batchHtml(item.unit)}</td><td>${formatReportCurrency(item.cost)}</td></tr>`,
     );
     const alerts = [
         report.usesDummy
             ? '<div class="alert alert-warning">Sebagian resep masih berupa data dummy; kebutuhan dan biaya pada laporan ini hanya perkiraan.</div>'
             : '',
         report.missingRecipes.length
-            ? `<div class="alert alert-danger">Laporan belum lengkap. Produk berikut belum memiliki resep: ${report.missingRecipes.map(item => `${batchHtml(item.product_name)} (${formatReportQuantity(item.jumlah)} cookies)`).join(', ')}.</div>`
+            ? `<div class="alert alert-danger">Laporan belum lengkap. Produk berikut belum memiliki resep: ${report.missingRecipes.map(item => `${batchHtml(item.nama)} (${formatReportQuantity(item.jumlah)} cookies)`).join(', ')}.</div>`
             : '',
         !report.ordersByProduct.length
             ? '<div class="alert alert-info">Belum ada pesanan lunas yang memenuhi perhitungan untuk batch ini.</div>'
@@ -875,9 +984,9 @@ function batchIngredientReportDetail(batchId) {
       <div class="col-md-6"><div class="box3d p-3 h-100"><div class="small text-muted">${costLabel}</div><strong>${formatReportCurrency(report.totalCost)}</strong></div></div>
     </div>
     <h5>Rekap pesanan per produk</h5>
-    ${productRows.length ? tbl(['No.', 'Produk', 'Jumlah pesanan', 'Status resep'], productRows) : '<div class="box3d p-3 text-muted">Belum ada pesanan untuk direkap.</div>'}
+    ${productRows.length ? tbl(['No.', 'Produk', 'Jumlah pesanan'], productRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada pesanan untuk direkap.</div>'}
     <h5 class="mt-4">Akumulasi kebutuhan bahan</h5>
-    ${materialRows.length ? tbl(['No.', 'Nama bahan baku', 'Kebutuhan teoritis', 'Jumlah belanja', 'Akumulasi harga'], materialRows) : '<div class="box3d p-3 text-muted">Belum ada kebutuhan bahan yang dapat dihitung.</div>'}
+    ${materialRows.length ? tbl(['No.', 'Nama bahan baku', 'Kebutuhan teoritis', 'Jumlah belanja', 'Akumulasi harga'], materialRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada kebutuhan bahan yang dapat dihitung.</div>'}
     ${backLink}`;
 }
 
