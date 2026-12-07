@@ -1,4 +1,4 @@
-// 4. HALAMAN ADMIN (dashboard, produk, rekap batch, penjualan, laporan)
+// 4. HALAMAN ADMIN (dashboard, produk, batch, penjualan, laporan)
 // ============================================================
 // Ringkasan keuangan tidak menghitung pesanan yang refund-nya sudah selesai.
 let adminSearchText = '';
@@ -315,6 +315,23 @@ const adminEditButton = (action, label = 'Edit') =>
 const adminAddButton = (action, label) =>
     `<button type="button" class="btn btn-info btn-sm text-white" onclick="${action}"><i class="bi bi-plus-lg me-1"></i>${label}</button>`;
 
+function showBatchDetails(batchId) {
+    const batch = batches.find(item => item.id === Number(batchId));
+    if (!batch) return flash('Batch PO tidak ditemukan.');
+
+    const productsInBatch = batchProductRecap.filter(item => item.batchId === batch.id);
+    const rows = productsInBatch
+        .map(
+            (item, index) =>
+                `<tr><td>${index + 1}</td><td>${batchHtml(item.nama)}</td><td>${item.jumlah}</td></tr>`,
+        )
+        .join('');
+    const content = rows
+        ? `<div class="table-responsive"><table class="table table-bordered table-striped align-middle mb-0"><thead><tr><th>No.</th><th>Nama Produk</th><th>Jumlah Pesanan Lunas</th></tr></thead><tbody>${rows}</tbody></table></div>`
+        : '<p class="text-muted mb-0">Belum ada pesanan lunas untuk batch ini.</p>';
+    modal(`Detail Batch PO: ${batchHtml(batch.nama)}`, content);
+}
+
 const A = {
     dashboard: () => {
         const pending = pendingPaymentOrders();
@@ -346,34 +363,12 @@ const A = {
         '',
         true,
     )}`,
-    rekap: () => {
-        const rows = [];
-        batches.forEach((batch, batchIndex) => {
-            const productsInBatch = batchProductRecap.filter(item => item.batchId === batch.id);
-            const rowSpan = Math.max(productsInBatch.length, 1);
-            const groupColor = batchIndex % 2 === 0 ? 'admin-recap-group-odd' : 'admin-recap-group-even';
-            const batchCells = `<td rowspan="${rowSpan}" class="admin-row-number align-middle">${batchIndex + 1}</td><td rowspan="${rowSpan}" class="align-middle">${batchHtml(batch.nama)}</td><td rowspan="${rowSpan}" class="align-middle">${batchHtml(batch.mulai)}</td><td rowspan="${rowSpan}" class="align-middle">${batchHtml(batch.selesai)}</td>`;
-            if (!productsInBatch.length) {
-                rows.push(
-                    `<tr data-page-group="${batch.id}" class="${groupColor}">${batchCells}<td colspan="2" class="text-muted align-middle">Belum ada pesanan lunas</td></tr>`,
-                );
-                return;
-            }
-            productsInBatch.forEach((item, index) =>
-                rows.push(
-                    `<tr data-page-group="${batch.id}" class="${groupColor}">${index === 0 ? batchCells : ''}<td class="align-middle">${batchHtml(item.nama)}</td><td class="align-middle">${item.jumlah}</td></tr>`,
-                ),
-            );
-        });
-        return `<div><h4 class="mb-1">Rekap Pesanan per Batch PO</h4><p class="text-muted mb-0">Menampilkan jumlah setiap produk dari pesanan yang sudah lunas.</p></div>
-      ${tbl(['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Nama Produk', 'Jumlah Pesanan Lunas'], rows, 'admin-recap-table', true, 5, 'groups', batches.length)}`;
-    },
     batch: () => {
         const today = new Date().toLocaleDateString('sv-SE');
         return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h4 class="mb-0">Batch PO</h4>${adminAddButton('batchForm()', 'Buat &amp; Buka Batch PO')}</div>
-      <p class="text-muted mt-2">Pelanggan dapat checkout hanya selama tanggal batch yang berstatus dibuka. Pemasukan dan pengeluaran dihitung dari catatan yang terhubung langsung ke batch.</p>
+      <p class="text-muted mt-2">Pelanggan dapat checkout hanya selama tanggal batch yang berstatus dibuka.</p>
       ${batches.length ? tbl(
-          ['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Pemasukan', 'Pengeluaran', 'Status', 'Aksi'],
+          ['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Status', 'Aksi', 'Detail'],
           batches.map((batch, i) => {
               const status =
                   batch.status === 'dibuka' && today < batch.mulai
@@ -387,8 +382,9 @@ const A = {
                   batch.status === 'dibuka'
                       ? `<button class="btn btn-sm btn-danger" onclick="closeBatch(${batch.id})">Tutup Batch</button>`
                       : '-';
-              const income = paidOrderIncome(batchOrders(batch));
-              return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${rp(income)}</td><td>${rp(batchExpenses(batch))}</td><td>${batchHtml(status)}</td><td>${action}</td></tr>`;
+              const details =
+                  `<button type="button" class="btn btn-sm btn-outline-primary" onclick="showBatchDetails(${batch.id})" aria-label="Lihat detail pesanan ${batchHtml(batch.nama)}" title="Lihat detail pesanan"><i class="bi bi-eye"></i></button>`;
+              return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${batchHtml(status)}</td><td>${action}</td><td>${details}</td></tr>`;
           }),
           '',
           true,
@@ -424,12 +420,14 @@ const A = {
             return `<tr><td>${index + 1}</td><td>${BULAN[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}</td><td>${rp(expenses)}</td><td>${rp(income)}</td><td>${rp(income - expenses)}</td><td><a class="btn btn-sm btn-success" href="#/admin/laporan/${month}" title="Lihat detail bulan"><i class="bi bi-eye"></i></a></td></tr>`;
         });
         const expenseRows = outs.map((expense, index) => {
+            const batch = batches.find(item => item.id === expense.batchId);
+            const batchName = batch?.nama || (expense.batchId ? `Batch ${expense.batchId}` : 'Tanpa Batch');
             const typeBadge =
                 expense.type === 'Bahan Baku' ? 'text-bg-primary' : 'text-bg-secondary';
             const actions = expense.isBatchPurchase
                 ? '<span class="badge text-bg-light">Dari belanja rekap</span>'
                 : acts(`outForm(${expense.id})`);
-            return `<tr><td>${index + 1}</td><td>${batchHtml(expense.tanggal)}</td>
+            return `<tr><td>${index + 1}</td><td>${batchHtml(batchName)}</td><td>${batchHtml(expense.tanggal)}</td>
                 <td><span class="badge ${typeBadge}">${batchHtml(expense.type)}</span></td>
                 <td>${batchHtml(expense.keterangan || '-')}</td>
                 <td>${expense.quantity === null ? '-' : `${formatReportQuantity(expense.quantity)} ${batchHtml(expense.unit || '')}`}</td>
@@ -442,7 +440,7 @@ const A = {
         return `<h4>Laporan Pemasukan dan Pengeluaran</h4><p class="text-muted">Pemasukan dihitung dari pesanan lunas. Total keuntungan merupakan pemasukan dikurangi pengeluaran.</p>
       <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows, '', true)}</section>
       <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih jenis pengeluaran; pembelian bahan dari rekap akan tercatat otomatis setelah dikonfirmasi.</p></div>${adminAddButton('outForm()', 'Tambah pengeluaran')}</div>
-      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>
+      ${expenseRows.length ? tbl(['No.', 'Batch', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>
       <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
     },
 };
@@ -454,8 +452,72 @@ function reportDetail(bulan) {
     const daftar = orders.filter(order => order.tgl.startsWith(periode));
     const lunas = daftar.filter(order => order.payment_status === 'Lunas' && order.refund_status !== 'Selesai');
     const masuk = paidOrderIncome(lunas);
-    const keluar = expensesForMonth(periode);
-    return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    const monthlyExpenses = outs.filter(expense => expense.bulan === periode);
+    const keluar = monthlyExpenses.reduce((total, expense) => total + expense.jumlah, 0);
+    const expensesByBatch = new Map();
+    monthlyExpenses.forEach(expense => {
+        const batchId = expense.batchId || 0;
+        if (!expensesByBatch.has(batchId)) {
+            const batch = batches.find(item => item.id === batchId);
+            expensesByBatch.set(batchId, {
+                name: batch?.nama || (batchId ? `Batch ${batchId}` : 'Tanpa Batch'),
+                expenses: [],
+                total: 0,
+            });
+        }
+        const group = expensesByBatch.get(batchId);
+        group.expenses.push(expense);
+        group.total += expense.jumlah;
+    });
+    const expenseBreakdownRows = [];
+    let expenseNumber = 0;
+    const appendExpenseRow = (group, expense, description, quantity, unit, amount) => {
+        expenseNumber += 1;
+        expenseBreakdownRows.push(
+            `<tr><td>${expenseNumber}</td><td>${batchHtml(group.name)}</td><td>${batchHtml(expense.tanggal)}</td><td>${batchHtml(expense.type)}</td><td>${batchHtml(description || '-')}</td><td>${quantity === null ? '-' : `${formatReportQuantity(quantity)} ${batchHtml(unit || '')}`}</td><td>${rp(amount)}</td></tr>`,
+        );
+    };
+    expensesByBatch.forEach(group => {
+        group.expenses.forEach(expense => {
+            const materials = expense.isBatchPurchase
+                ? batchMaterialRecap.filter(
+                      item => item.batchId === (expense.batchId || 0) && item.purchaseQuantity > 0,
+                  )
+                : [];
+            if (materials.length) {
+                materials.forEach(material => {
+                    const ingredient = ingredients.find(item => item.id === material.ingredientId);
+                    appendExpenseRow(
+                        group,
+                        expense,
+                        ingredient?.name || `Bahan #${material.ingredientId}`,
+                        material.purchaseQuantity,
+                        material.unit,
+                        material.purchaseCost,
+                    );
+                });
+                return;
+            }
+            appendExpenseRow(
+                group,
+                expense,
+                expense.isBatchPurchase
+                    ? `${expense.keterangan || 'Belanja rekap'} (rincian bahan tidak tersedia)`
+                    : expense.keterangan,
+                expense.quantity,
+                expense.unit,
+                expense.jumlah,
+            );
+        });
+        expenseBreakdownRows.push(
+            `<tr class="table-light fw-semibold"><td colspan="6">Subtotal pengeluaran — ${batchHtml(group.name)}</td><td>${rp(group.total)}</td></tr>`,
+        );
+    });
+    const expenseBreakdown = expenseBreakdownRows.length
+        ? `<div class="table-responsive"><table class="table table-bordered table-striped tbl align-middle"><thead><tr><th>No.</th><th>Batch PO</th><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th>Jumlah Bahan</th><th>Total Pengeluaran</th></tr></thead><tbody>${expenseBreakdownRows.join('')}</tbody></table></div>`
+        : '<p class="text-muted">Belum ada pengeluaran pada bulan ini.</p>';
+    return `<div class="financial-report-detail">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <div><h4>Laporan Pemasukan ${namaBulan} ${periode.slice(0, 4)}</h4><p class="text-muted mb-0">Pesanan lunas: ${lunas.length} · Belum lunas: ${daftar.filter(order => order.payment_status !== 'Lunas').length} · Produk diproduksi: ${orderUnits(lunas)}</p></div>
       <button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button>
     </div>
@@ -468,12 +530,16 @@ function reportDetail(bulan) {
         '',
         true,
     )}
+    <section class="mt-4"><h5>Rincian Pengeluaran per Batch dan Bahan — ${namaBulan} ${periode.slice(0, 4)}</h5>
+      <p class="text-muted small">Belanja rekap diuraikan per bahan baku, lalu dijumlahkan dalam subtotal batch. Pengeluaran tanpa batch ditampilkan tersendiri.</p>
+      ${expenseBreakdown}</section>
     <div class="table-responsive mt-3"><table class="table table-bordered tbl"><tbody>
       <tr><th class="report-total">Total uang masuk</th><td>${rp(masuk)}</td></tr>
       <tr><th class="report-total">Total uang keluar</th><td>${rp(keluar)}</td></tr>
       <tr><th class="report-total">Total keuntungan</th><td>${rp(masuk - keluar)}</td></tr>
     </tbody></table></div>
-    <a href="#/admin/laporan" class="btn btn-outline-secondary btn-sm mt-2"><i class="bi bi-arrow-left me-1"></i>Kembali ke Laporan</a>`;
+    <a href="#/admin/laporan" class="btn btn-outline-secondary btn-sm mt-2"><i class="bi bi-arrow-left me-1"></i>Kembali ke Laporan</a>
+    </div>`;
 }
 
 const acts = editAction => adminEditButton(editAction);
@@ -619,13 +685,12 @@ const adminLayout = (
 ) => `<div class="admin-shell"><button class="admin-overlay" id="adminMenuOverlay" type="button" aria-label="Tutup menu" hidden></button><aside class="side" id="adminSidebar" aria-label="Navigasi admin" ${window.innerWidth <= 768 ? 'inert' : ''}><div class="side-brand">Admin KU-KISS</div>${[
     ['dashboard', 'house-door', 'Dashboard'],
     ['produk', 'tag', 'Produk'],
-    ['rekap', 'clipboard-data', 'Rekap Pesanan'],
     ['batch', 'calendar-check', 'Batch PO'],
     ['resep', 'journal-bookmark', 'Resep'],
     ['bahan', 'boxes', 'Bahan Baku'],
     ['penjualan', 'cash-stack', 'Pesanan'],
     ['feedback', 'chat-left-text', 'Feedback'],
-    ['laporan', 'graph-up-arrow', 'Laporan pemasukan'],
+    ['laporan', 'graph-up-arrow', 'Laporan Keuangan'],
 ]
     .map(
         ([href, icon, title]) =>
@@ -769,23 +834,6 @@ function adminGlobalSearch(value) {
                 card.hidden = true;
             });
         }
-        return;
-    }
-    const recapTable = $('.admin-recap-table');
-    if (recapTable) {
-        const groups = new Map();
-        recapTable.querySelectorAll('tbody tr[data-page-group]').forEach(row => {
-            const group = groups.get(row.dataset.pageGroup) || [];
-            group.push(row);
-            groups.set(row.dataset.pageGroup, group);
-        });
-        groups.forEach(group => {
-            const matches = !query || group.some(row => row.textContent.toLowerCase().includes(query));
-            group.forEach(row => {
-                row.hidden = !matches;
-            });
-        });
-        updateTableCounts();
         return;
     }
     $$('.admin-card tbody tr').forEach(row => {
