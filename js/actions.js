@@ -1178,8 +1178,8 @@ function purchaseBatchIngredients(batchId) {
         return flash('Belanja bahan untuk batch ini sudah pernah dicatat.');
     }
     const report = batchIngredientNeedSummary(batch.id);
-    if (!report.inventoryProcessed) {
-        return flash('Rekap stok otomatis hanya tersedia untuk batch yang ditutup setelah migrasi stok.');
+    if (!report.hasInventorySnapshot) {
+        return flash('Rekap stok per bahan belum tersedia untuk batch ini.');
     }
     if (report.usesDummy || report.missingRecipes.length || !report.materials.length) {
         return flash('Lengkapi semua resep asli dan pastikan batch memiliki pesanan sebelum mencatat belanja.');

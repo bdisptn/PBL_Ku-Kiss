@@ -5,7 +5,7 @@
 let renderSequence = 0;
 async function render() {
     const sequence = ++renderSequence;
-    const [r = '', a, b] = location.hash.slice(2).split('/');
+    const [r = '', a, b, c] = location.hash.slice(2).split('/');
     const root = $('#root');
 
     if (!appReady) {
@@ -46,11 +46,13 @@ async function render() {
             if (sequence !== renderSequence) return;
         }
         const halamanAdmin =
-            a === 'laporan' && b
-                ? reportDetail(b)
-                : a === 'bahan' && b
-                  ? batchIngredientReportDetail(b)
-                  : (A[a] || A.dashboard)();
+            a === 'laporan' && b === 'batch' && c
+                ? batchIngredientReportDetail(c, '#/admin/laporan', 'Kembali ke Laporan Keuangan')
+                : a === 'laporan' && b
+                  ? reportDetail(b)
+                  : a === 'bahan' && b
+                    ? batchIngredientReportDetail(b)
+                    : (A[a] || A.dashboard)();
         root.innerHTML = adminLayout(a || 'dashboard', halamanAdmin);
         updateTableCounts();
         startAdminNotificationPolling();
