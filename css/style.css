@@ -26,8 +26,56 @@ body {
 }
 
 .about-description {
-    margin-top: 16px;
-    text-align: left;
+    max-width: 900px;
+    margin: 12px auto 0;
+    text-align: center;
+}
+
+.about-highlights {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.about-highlight {
+    display: flex;
+    min-width: 0;
+    min-height: 120px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 18px 10px;
+    color: var(--maroon);
+    background: #fff;
+    border: 1px solid #f0e7e2;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    font-size: 0.95rem;
+    font-weight: 500;
+    line-height: 1.25;
+    text-align: center;
+}
+
+.about-highlight i {
+    font-size: 1.6rem;
+}
+
+@media (max-width: 575px) {
+    .about-highlights {
+        gap: 8px;
+    }
+
+    .about-highlight {
+        min-height: 100px;
+        gap: 6px;
+        padding: 12px 4px;
+        font-size: 0.8rem;
+    }
+
+    .about-highlight i {
+        font-size: 1.4rem;
+    }
 }
 
 button,
@@ -2007,6 +2055,62 @@ body.admin-menu-open {
     margin-right: auto;
     margin-left: 0;
     margin-bottom: 24px;
+}
+
+.batch-status-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    margin-bottom: 24px;
+    padding: 14px 18px;
+    border: 1px solid #d5e8dc;
+    border-radius: 12px;
+    background: #f0f8f2;
+    color: #284c35;
+}
+
+.batch-status-card.is-closed {
+    border-color: #e8dfd8;
+    background: #f7f3ef;
+    color: #66544a;
+}
+
+.admin-dashboard-batch-status {
+    padding-top: 18px;
+    margin-bottom: 8px;
+}
+
+.admin-dashboard-batch-status .batch-status-card {
+    margin-bottom: 0;
+}
+
+.batch-status-icon {
+    display: grid;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    place-items: center;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.75);
+    font-size: 1.1rem;
+}
+
+.batch-status-card > span:last-child {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+}
+
+.batch-status-card strong {
+    font-size: 1.05rem;
+    font-weight: 700;
+}
+
+.batch-status-card small {
+    color: #6d6965;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
 }
 
 .home-feature-grid {

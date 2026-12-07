@@ -37,8 +37,8 @@ ${
 </a></li>`
         : ''
 }
-${user?.role !== 'admin' ? `<li><a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
-<li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login" onclick="savePostLoginDestination(location.hash)"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
+${user?.role !== 'admin' ? `<li class="d-none d-lg-block"><a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
+<li class="mt-2 mt-lg-0">${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login" onclick="savePostLoginDestination(location.hash)"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
 </ul></div></div></nav>`;
 };
 const foot =
@@ -46,6 +46,21 @@ const foot =
 <small class="text-muted d-block mt-2">${PICKUP_ADDRESS}</small></div>
 <div class="col-md-4"><h6 class="text-maroon">Informasi</h6><div class="text-muted small lh-lg"><i class="bi bi-telephone"></i> 0816 5442 005<br><i class="bi bi-envelope"></i> kukiss@gmail.com<br><i class="bi bi-instagram"></i> houseof.kukiss<br><i class="bi bi-facebook"></i> kukiss.official</div></div></div></footer>`;
 const PICKUP_ADDRESS = 'Jl. Arumba No.13, Tunggulwulung, Kec. Lowokwaru, Kota Malang, Jawa Timur 65143';
+const formatBatchDate = value => {
+    const [year, month, day] = String(value || '').split('-').map(Number);
+    if (!year || !month || !day) return '';
+    return new Date(year, month - 1, day).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+};
+const batchStatusCard = () => {
+    if (!activeBatch) {
+        return `<section class="batch-status-card is-closed" aria-live="polite"><span class="batch-status-icon"><i class="bi bi-calendar-x"></i></span><span><strong>Open PO sedang ditutup</strong><small>Belum ada batch pemesanan yang dibuka saat ini.</small></span></section>`;
+    }
+    return `<section class="batch-status-card is-open" aria-live="polite"><span class="batch-status-icon"><i class="bi bi-calendar-check"></i></span><span><strong>Open PO sedang dibuka</strong><small>${escapeHTML(activeBatch.name)} · ${formatBatchDate(activeBatch.startDate)}–${formatBatchDate(activeBatch.endDate)}</small></span></section>`;
+};
 const PICKUP_MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(PICKUP_ADDRESS)}`;
 function orderCancellationEligibility(order) {
     const scheduledValue = order.cancellation_deadline || order.scheduled_date;
@@ -389,7 +404,7 @@ const goToBestSellerBrownies = () => {
 
 const P = {
     home: () =>
-        `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}
+        `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}${batchStatusCard()}
         <div class="home-feature-grid">
             <section class="box3d home-hero-card" aria-labelledby="homeHeroTitle">
                 <div class="home-hero-visual">
@@ -409,7 +424,7 @@ const P = {
             </section>
         </div>
     <div class="pill mx-auto my-4 catalog-heading">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
-    <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small about-description">KU-KISS berdiri sejak tahun 2024, menghadirkan soft-baked cookies rumahan dengan tekstur renyah di luar dan lembut di dalam. Kami menggunakan bahan-bahan pilihan untuk menghasilkan cookies yang lezat dan berkualitas dengan harga bersahabat. Setiap cookies dibuat dengan penuh perhatian dan dipanggang segar melalui sistem Open Pre-Order (PO). Kami ingin menghadirkan camilan yang cocok untuk menemani waktu santai, mempermanis momen spesial, maupun dibagikan kepada orang-orang terdekat. Dengan mengutamakan kualitas rasa dan kepuasan pelanggan, KU-KISS terus berusaha memberikan pengalaman menikmati cookies yang menyenangkan. Kami berharap setiap produk KU-KISS dapat menjadi bagian dari momen sederhana yang membawa kebahagiaan.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div></div>`,
+    <div id="about" class="row g-3 mt-3"><div class="col-12"><section class="box3d p-3 p-md-4 text-center"><h6>ABOUT US</h6><p class="text-muted small about-description">KU-KISS menghadirkan soft-baked cookies rumahan dengan tekstur renyah di luar dan lembut di dalam. Dibuat dari bahan pilihan dan dipanggang fresh untuk menghadirkan rasa lezat di setiap gigitan. Tersedia dalam berbagai varian rasa yang cocok untuk menemani waktu santai, berkumpul bersama teman, maupun berbagi momen spesial dengan orang terdekat.</p></section></div><div class="col-12"><div class="about-highlights" aria-label="Informasi KU-KISS"><div class="about-highlight"><i class="bi bi-house-heart" aria-hidden="true"></i><span>Homemade</span></div><div class="about-highlight"><i class="bi bi-heart-fill" aria-hidden="true"></i><span>Made with Love</span></div><div class="about-highlight"><i class="bi bi-calendar-heart" aria-hidden="true"></i><span>Since 2024</span></div></div></div></div></div>`,
     // Penjelasan about us
 
     menu: () =>
