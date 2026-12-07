@@ -208,7 +208,20 @@ async function loadBootstrap() {
         shipping_fee: Number(value.shipping_fee),
     }));
     if (deliveryArea && !deliveryAreas.some(area => String(area.id) === String(deliveryArea))) deliveryArea = '';
-    cart = cart.filter(item => products.some(product => product.id === Number(item.id)));
+    cart = cart
+        .filter(item => products.some(product => product.id === Number(item.id)))
+        .map(item => {
+            const product = prod(item.id);
+            return {
+                ...item,
+                id: product.id,
+                nama: product.nama,
+                harga: product.harga,
+                qty: Math.max(0, Math.floor(Number(item.qty) || 0)),
+                pick: item.pick !== false,
+            };
+        })
+        .filter(item => item.qty > 0);
     save('cart', cart);
     appReady = true;
 }

@@ -2,6 +2,15 @@
 // ============================================================
 // Navigasi menyesuaikan sesi pelanggan, termasuk tautan riwayat dan notifikasi.
 const unreadCustomerNotificationCount = () => customerNotificationItems.filter(item => !item.read_at).length;
+const customerCartItemCount = () => cart.reduce((total, item) => total + Math.max(0, Number(item.qty) || 0), 0);
+function updateCustomerCartBadge() {
+    const badge = $('#customerCartCount');
+    if (!badge) return;
+    const count = customerCartItemCount();
+    badge.textContent = String(count);
+    badge.classList.toggle('d-none', count === 0);
+    badge.closest('a')?.setAttribute('aria-label', `Keranjang, ${count} pcs`);
+}
 const customerNavRoute = () => {
     const route = location.hash.slice(2).split('/')[0] || '';
     if (route === 'produk') return 'menu';
@@ -22,11 +31,18 @@ ${[
     ['', 'house', 'Home'],
     ['menu', 'journal-text', 'Menu'],
     ['keranjang', 'cart-fill', 'Keranjang'],
-    ['about', 'info-circle', 'About Us'],
 ]
     .map(([h, i, t]) => {
         const active = activeRoute === h;
-        return `<li><a class="nav-link${active ? ' active' : ''}" href="#/${h}"${active ? ' aria-current="page"' : ''}><i class="bi bi-${i}"></i> ${t}</a></li>`;
+        const cartBadge =
+            h === 'keranjang'
+                ? `<span id="customerCartCount" class="notification-count${customerCartItemCount() ? '' : ' d-none'}" aria-live="polite">${customerCartItemCount()}</span>`
+                : '';
+        const icon =
+            h === 'keranjang'
+                ? `<span class="cart-icon-badge-anchor"><i class="bi bi-${i}"></i>${cartBadge}</span>`
+                : `<i class="bi bi-${i}"></i>`;
+        return `<li><a class="nav-link${active ? ' active' : ''}" href="#/${h}"${active ? ' aria-current="page"' : ''}${h === 'keranjang' ? ` aria-label="Keranjang, ${customerCartItemCount()} pcs"` : ''}>${icon} ${t}</a></li>`;
     })
     .join('')}
 ${user?.role === 'customer' ? `<li><a class="nav-link${activeRoute === 'riwayat' ? ' active' : ''}" href="#/riwayat"${activeRoute === 'riwayat' ? ' aria-current="page"' : ''}><i class="bi bi-receipt"></i> Pesanan Saya</a></li>` : ''}
@@ -185,10 +201,22 @@ const searchBox = (ph, cls = 'mx-auto') =>
     `<div class="search ${cls} mb-4"><i class="bi bi-search"></i><input placeholder="${ph}" value="${q}" onkeydown="if(event.key=='Enter'){q=this.value;location.hash='#/menu';render()}"></div>`;
 let expandedMenuProductId = null;
 const menuProductQuantities = {};
+localStorage.removeItem('menuProductQuantities');
+const menuProductQuantity = id => {
+    const cartItem = cart.find(item => Number(item.id) === Number(id));
+    if (cartItem) return Math.max(0, Math.floor(Number(cartItem.qty) || 0));
+    const quantity = Number(menuProductQuantities[id]);
+    return Number.isInteger(quantity) ? Math.max(0, Math.min(100, quantity)) : 0;
+};
+function clearMenuProductDraft(id) {
+    delete menuProductQuantities[Number(id)];
+    updateMenuProductQuantity(id);
+}
 const menuProductCard = product => {
     const id = Number(product.id);
     const expanded = expandedMenuProductId === id;
-    const quantity = menuProductQuantities[id] || 1;
+    const alreadyInCart = cart.some(item => Number(item.id) === id);
+    const quantity = menuProductQuantity(id);
     const description = String(product.desc || '');
     const shortDescription =
         description.length > 120 ? `${description.slice(0, 117).trimEnd()}...` : description;
@@ -210,12 +238,12 @@ const menuProductCard = product => {
           <div class="menu-product-quantity">
             <span class="menu-product-quantity-label">Jumlah</span>
             <div class="menu-quantity-stepper" aria-label="Jumlah ${escapeHTML(product.nama)}">
-              <button type="button" aria-label="Kurangi jumlah" onclick="adjustMenuProductQuantity(${id},-1)" ${quantity <= 1 ? 'disabled' : ''}>−</button>
+              <button type="button" aria-label="Kurangi jumlah" onclick="adjustMenuProductQuantity(${id},-1)" ${quantity <= 0 ? 'disabled' : ''}>−</button>
               <span aria-live="polite">${quantity}</span>
-              <button type="button" aria-label="Tambah jumlah" onclick="adjustMenuProductQuantity(${id},1)" ${quantity >= 100 ? 'disabled' : ''}>+</button>
+              <button type="button" aria-label="Tambah jumlah" onclick="adjustMenuProductQuantity(${id},1)" ${!alreadyInCart && quantity >= 100 ? 'disabled' : ''}>+</button>
             </div>
           </div>
-          <button type="button" class="btn btn-maroon menu-product-add" onclick="addMenuProductToCart(${id})"><i class="bi bi-cart-plus me-1"></i>Tambah ke Keranjang</button>
+          <button type="button" class="btn btn-maroon menu-product-add" onclick="addMenuProductToCart(${id})" ${quantity === 0 ? 'disabled' : ''}><i class="bi bi-cart-plus me-1"></i>${alreadyInCart ? 'Lihat Keranjang' : 'Tambah ke Keranjang'}</button>
         </div>`
               : ''
       }
@@ -353,7 +381,6 @@ function toggleMenuProduct(id) {
     const previousBounds = menuProductCardBounds();
     const switchingProducts = previousProductId !== null && previousProductId !== productId;
     expandedMenuProductId = expandedMenuProductId === productId ? null : productId;
-    menuProductQuantities[productId] = menuProductQuantities[productId] || 1;
     if (switchingProducts) {
         refreshMenuProductCard(previousProductId, previousBounds.get(`menu-product-${previousProductId}`));
     }
@@ -361,27 +388,39 @@ function toggleMenuProduct(id) {
     window.scrollTo(0, scrollPosition);
 }
 function updateMenuProductQuantity(id) {
-    const quantity = menuProductQuantities[id] || 1;
+    const quantity = menuProductQuantity(id);
     const card = document.getElementById(`menu-product-${id}`);
     const value = card?.querySelector('.menu-quantity-stepper span');
     const decrement = card?.querySelector('.menu-quantity-stepper button:first-child');
     const increment = card?.querySelector('.menu-quantity-stepper button:last-child');
+    const addButton = card?.querySelector('.menu-product-add');
     if (value) value.textContent = String(quantity);
-    if (decrement) decrement.disabled = quantity <= 1;
+    if (decrement) decrement.disabled = quantity <= 0;
     if (increment) increment.disabled = quantity >= 100;
+    if (addButton) addButton.disabled = quantity === 0;
 }
 function adjustMenuProductQuantity(id, amount) {
     const productId = Number(id);
+    const cartItem = cart.find(item => Number(item.id) === productId);
+    if (cartItem) {
+        qty(productId, amount);
+        return;
+    }
     menuProductQuantities[productId] = Math.max(
-        1,
-        Math.min(100, (menuProductQuantities[productId] || 1) + Number(amount)),
+        0,
+        Math.min(100, menuProductQuantity(productId) + Math.trunc(Number(amount) || 0)),
     );
     updateMenuProductQuantity(productId);
 }
 function addMenuProductToCart(id) {
     const productId = Number(id);
-    add(productId, false, menuProductQuantities[productId] || 1);
-    menuProductQuantities[productId] = 1;
+    if (cart.some(item => Number(item.id) === productId)) {
+        location.hash = '#/keranjang';
+        return;
+    }
+    const quantity = menuProductQuantity(productId);
+    if (quantity === 0) return flash('Pilih jumlah produk terlebih dahulu.');
+    add(productId, false, quantity);
     updateMenuProductQuantity(productId);
 }
 const list = (ps, btn) =>
@@ -437,20 +476,19 @@ const P = {
     produk: id => {
         const product = prod(id);
         if (!product) return P.menu();
-        q = '';
         expandedMenuProductId = Number(product.id);
-        menuProductQuantities[Number(product.id)] = menuProductQuantities[Number(product.id)] || 1;
         return P.menu();
     },
 
     keranjang: () =>
         !cart.length
-            ? `<div class="box3d p-5 text-center"><h5 class="text-maroon">Keranjang masih kosong</h5><a href="#/menu" class="btn btn-maroon mt-2">Lihat Menu</a></div>`
-            : cart
+            ? `<div class="box3d p-5 text-center"><h5 class="text-maroon">Keranjang masih kosong</h5><p class="text-muted mb-0">Total Item: ${customerCartItemCount()} pcs</p><a href="#/menu" class="btn btn-maroon mt-2">Lihat Menu</a></div>`
+            : `<div class="bg-white p-3 mb-3 rounded-3 box3d"><strong>Total Item: ${customerCartItemCount()} pcs</strong></div>` +
+              cart
                   .map(c => {
                       const p = prod(c.id);
                       return `<div class="box3d p-4 mb-4 d-flex gap-3 align-items-center"><input type="checkbox" class="form-check-input mt-0" style="width:20px;height:20px" ${c.pick ? 'checked' : ''} onchange="pick(${c.id},this.checked)">
-      <div class="flex-grow-1"><h6>${p.nama}</h6><p class="text-muted small mb-2">${p.desc}</p><div>${rp(p.harga)}</div></div><div class="text-center"><img src="${productImage(p.img)}" alt="${p.nama}" style="width:110px;height:100px;object-fit:cover"><div class="stepper"><i class="bi bi-dash-circle" onclick="qty(${c.id},-1)"></i>${c.qty}<i class="bi bi-plus-circle" onclick="qty(${c.id},1)"></i></div></div></div>`;
+      <div class="flex-grow-1"><h6>${escapeHTML(p.nama)}</h6><p class="text-muted small mb-2">${escapeHTML(p.desc)}</p><div>${rp(p.harga)}</div></div><div class="text-center"><img src="${productImage(p.img)}" alt="${escapeHTML(p.nama)}" style="width:110px;height:100px;object-fit:cover"><div class="stepper"><i class="bi bi-dash-circle" role="button" tabindex="0" aria-label="Kurangi jumlah ${escapeHTML(p.nama)}" onclick="qty(${c.id},-1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();qty(${c.id},-1)}"></i><input class="cart-quantity-input" type="number" min="0" step="1" inputmode="numeric" value="${c.qty}" aria-label="Jumlah ${escapeHTML(p.nama)}" onchange="setCartQuantity(${c.id},this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"><i class="bi bi-plus-circle" role="button" tabindex="0" aria-label="Tambah jumlah ${escapeHTML(p.nama)}" onclick="qty(${c.id},1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();qty(${c.id},1)}"></i></div><button type="button" class="btn btn-sm btn-outline-maroon mt-2" onclick="removeCartItem(${c.id})"><i class="bi bi-trash3 me-1"></i>Hapus</button></div></div>`;
                   })
                   .join('') +
               `<div class="bg-white p-4 rounded-3 box3d"><div class="d-flex justify-content-between mb-3"><span>Total Harga</span><span>${rp(sub())}</span></div><button class="btn btn-maroon w-100 py-2" onclick="toCheckout()">Pesan</button></div>`,
