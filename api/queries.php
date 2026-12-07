@@ -119,6 +119,24 @@ function batch_list(): array
         ->fetchAll();
 }
 
+// Batch Open PO yang sedang berlaku untuk ditampilkan pada halaman pelanggan.
+function active_batch_info(): ?array
+{
+    $batch = db()
+        ->query(
+            "SELECT id_batch AS id, nama_batch AS name, tanggal_buka AS start_date,
+            tanggal_tutup AS end_date
+     FROM batch_po
+     WHERE status_batch = 'dibuka'
+       AND tanggal_buka <= CURRENT_DATE
+       AND tanggal_tutup >= CURRENT_DATE
+     ORDER BY tanggal_buka DESC, id_batch DESC
+     LIMIT 1",
+        )
+        ->fetch();
+    return $batch ?: null;
+}
+
 // Rekap jumlah produk pada tiap batch berdasarkan pesanan yang tercatat.
 function batch_product_recap(): array
 {

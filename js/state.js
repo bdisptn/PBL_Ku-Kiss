@@ -89,6 +89,7 @@ const YM = new Date().toLocaleDateString('sv-SE').slice(0, 7);
 let products = [],
     cats = [],
     orders = [],
+    activeBatch = null,
     outs = [],
     batches = [],
     batchProductRecap = [],
@@ -193,6 +194,14 @@ async function loadBootstrap() {
     user = mapUser(data.user);
     products = data.products.map(mapProduct);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
+    activeBatch = data.active_batch
+        ? {
+              id: Number(data.active_batch.id),
+              name: data.active_batch.name,
+              startDate: data.active_batch.start_date,
+              endDate: data.active_batch.end_date,
+          }
+        : null;
     deliveryAreas = (data.delivery_areas || []).map(value => ({
         id: Number(value.id),
         name: value.name,
@@ -281,6 +290,18 @@ async function loadAdminData() {
         status: value.status,
         materialsPurchasedAt: value.materials_purchased_at || '',
     }));
+    const today = new Date().toLocaleDateString('sv-SE');
+    const currentBatch = data.batches.find(
+        batch => batch.status === 'dibuka' && batch.start_date <= today && batch.end_date >= today,
+    );
+    activeBatch = currentBatch
+        ? {
+              id: Number(currentBatch.id),
+              name: currentBatch.name,
+              startDate: currentBatch.start_date,
+              endDate: currentBatch.end_date,
+          }
+        : null;
     batchProductRecap = data.batch_product_recap.map(value => ({
         batchId: Number(value.batch_id),
         productId: Number(value.product_id),
