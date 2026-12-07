@@ -1086,21 +1086,10 @@ body.admin-menu-open {
     font-size: 12px;
 }
 
-.admin-card .tbl:not(.admin-recap-table) tbody td:first-child,
-.admin-card .tbl .admin-row-number {
+.admin-card .tbl tbody td:first-child {
     color: var(--maroon);
     font-weight: 600;
     text-align: center;
-}
-
-.admin-card .admin-recap-table tbody tr.admin-recap-group-odd > * {
-    --bs-table-bg-type: #f7efeb;
-    --bs-table-color-type: #342a2a;
-}
-
-.admin-card .admin-recap-table tbody tr.admin-recap-group-even > * {
-    --bs-table-bg-type: #fff;
-    --bs-table-color-type: #342a2a;
 }
 
 .tbl thead th,
@@ -1879,7 +1868,15 @@ body.admin-menu-open {
 }
 
 /* Saat laporan dicetak, sembunyikan tombol navigasi dan aksi. */
+@page financial-report-landscape {
+    size: landscape;
+}
+
 @media print {
+    .financial-report-detail {
+        page: financial-report-landscape;
+    }
+
     body {
         background: #fff;
     }
