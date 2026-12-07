@@ -32,11 +32,10 @@ function bulan_label($ym)
     [$y, $m] = explode('-', $ym);
     return $b[(int) $m - 1] . ' ' . $y;
 }
-// Tombol aksi tabel. BACKEND: hapus nanti diganti form POST ke server.
+// Tombol edit tabel.
 function aksi($editUrl)
 {
-    return '<a class="btn btn-sm btn-warning text-white" href="' .
+    return '<a class="btn btn-sm btn-outline-primary" href="' .
         e($editUrl) .
-        '" title="Edit"><i class="bi bi-pencil-fill"></i></a> ' .
-        '<button type="button" class="btn btn-sm btn-danger" title="Hapus" onclick="confirm(\'Hapus data ini?\')"><i class="bi bi-trash-fill"></i></button>';
+        '" title="Edit"><i class="bi bi-pencil me-1"></i>Edit</a>';
 }

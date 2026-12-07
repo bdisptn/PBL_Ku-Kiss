@@ -61,6 +61,7 @@ function admin_summary(array $admin): array
         'recipes' => recipe_list(),
         'batches' => batch_list(),
         'batch_product_recap' => batch_product_recap(),
+        'batch_material_recap' => batch_material_recap(),
         'feedback' => $feedback,
         'notifications' => notification_list($admin),
     ];

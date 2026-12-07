@@ -124,21 +124,33 @@ function close_expired_batches(PDO $pdo): void
              WHERE id_batch = ? AND status_batch = 'dibuka' AND tanggal_tutup < CURRENT_DATE",
         );
         foreach ($batches as $batch) {
+            $pdo->exec('SAVEPOINT expired_batch_close');
             $closeBatch->execute([$batch['id_batch']]);
             if ($closeBatch->rowCount() < 1) {
+                $pdo->exec('RELEASE SAVEPOINT expired_batch_close');
                 continue;
             }
-            cancel_unverified_batch_orders($pdo, (int) $batch['id_batch'], $batch['nama_batch']);
-            notify_customers(
-                $pdo,
-                'batch_closed',
-                'Batch PO ditutup otomatis',
-                'Batch "' .
-                    $batch['nama_batch'] .
-                    '" ditutup otomatis setelah tanggal tutup ' .
-                    $batch['tanggal_tutup'] .
-                    '.',
-            );
+            try {
+                cancel_unverified_batch_orders($pdo, (int) $batch['id_batch'], $batch['nama_batch']);
+                consume_batch_inventory($pdo, (int) $batch['id_batch']);
+                notify_customers(
+                    $pdo,
+                    'batch_closed',
+                    'Batch PO ditutup otomatis',
+                    'Batch "' .
+                        $batch['nama_batch'] .
+                        '" ditutup otomatis setelah tanggal tutup ' .
+                        $batch['tanggal_tutup'] .
+                        '.',
+                );
+                $pdo->exec('RELEASE SAVEPOINT expired_batch_close');
+            } catch (ApiException $error) {
+                if (!str_starts_with($error->getMessage(), 'Penutupan batch memerlukan resep asli yang lengkap')) {
+                    throw $error;
+                }
+                $pdo->exec('ROLLBACK TO SAVEPOINT expired_batch_close');
+                $pdo->exec('RELEASE SAVEPOINT expired_batch_close');
+            }
         }
         $pdo->commit();
     } catch (Throwable $error) {
@@ -183,6 +195,7 @@ function close_batch(): never
        WHERE id_batch = ?",
         )->execute([$id]);
         $cancelledOrders = cancel_unverified_batch_orders($pdo, $id, $batch['name']);
+        consume_batch_inventory($pdo, $id);
         notify_customers(
             $pdo,
             'batch_closed',
@@ -205,12 +218,213 @@ function close_batch(): never
     json_response([
         'message' =>
             'Batch PO berhasil ditutup. ' .
+            'Stok bahan untuk kebutuhan produksi telah digunakan otomatis. ' .
             $cancelledOrders .
             ' pesanan dengan pembayaran belum diverifikasi dibatalkan otomatis.',
     ]);
 }
 
-// Membuat catatan pengeluaran bahan dari kebutuhan resep satu batch, hanya sekali.
+// Menghitung kebutuhan resep batch yang sudah lunas dan memiliki resep asli.
+function batch_material_requirements(PDO $pdo, int $batchId): array
+{
+    $stmt = $pdo->prepare(
+        "WITH order_quantities AS (
+            SELECT detail.id_produk AS product_id, detail.nama_produk AS product_name,
+                   SUM(detail.jumlah)::NUMERIC AS ordered_quantity
+            FROM pesanan order_record
+            JOIN detail_pesanan detail ON detail.id_pesanan = order_record.id_pesanan
+            WHERE order_record.id_batch = ?
+              AND order_record.status_pembayaran = 'Lunas'
+              AND order_record.status_pesanan <> 'Dibatalkan'
+              AND order_record.status_refund <> 'Selesai'
+            GROUP BY detail.id_produk, detail.nama_produk
+         )
+         SELECT ordered.product_id, ordered.product_name, ordered.ordered_quantity,
+                recipe.id_resep AS recipe_id, recipe.hasil_cookie AS yield_count, recipe.is_dummy,
+                recipe_detail.id_bahan AS ingredient_id,
+                recipe_detail.jumlah_bahan AS batch_quantity,
+                recipe_detail.harga_bahan AS batch_cost,
+                ingredient.nama_bahan AS ingredient_name, ingredient.satuan AS unit
+         FROM order_quantities ordered
+         LEFT JOIN resep_produk recipe ON recipe.id_produk = ordered.product_id
+         LEFT JOIN detail_resep recipe_detail ON recipe_detail.id_resep = recipe.id_resep
+         LEFT JOIN bahan_baku ingredient ON ingredient.id_bahan = recipe_detail.id_bahan
+         ORDER BY ordered.product_id, ingredient.id_bahan",
+    );
+    $stmt->execute([$batchId]);
+    $rows = $stmt->fetchAll();
+    $products = [];
+    foreach ($rows as $row) {
+        $productId = (int) $row['product_id'];
+        if (!isset($products[$productId])) {
+            $isDummy = $row['is_dummy'] === true
+                || $row['is_dummy'] === 1
+                || in_array(strtolower((string) $row['is_dummy']), ['1', 't', 'true'], true);
+            $products[$productId] = [
+                'name' => $row['product_name'],
+                'quantity' => (float) $row['ordered_quantity'],
+                'recipe_id' => $row['recipe_id'] === null ? null : (int) $row['recipe_id'],
+                'yield_count' => $row['yield_count'] === null ? 0 : (int) $row['yield_count'],
+                'is_dummy' => $isDummy,
+                'ingredients' => [],
+            ];
+        }
+        if ($row['ingredient_id'] !== null) {
+            $products[$productId]['ingredients'][] = [
+                'id' => (int) $row['ingredient_id'],
+                'name' => $row['ingredient_name'],
+                'unit' => $row['unit'],
+                'quantity' => (float) $row['batch_quantity'],
+                'cost' => (float) $row['batch_cost'],
+            ];
+        }
+    }
+
+    $incomplete = [];
+    foreach ($products as $product) {
+        if (
+            $product['recipe_id'] === null
+            || $product['yield_count'] < 1
+            || $product['is_dummy']
+            || !$product['ingredients']
+        ) {
+            $incomplete[] = $product['name'];
+        }
+    }
+    if ($incomplete) {
+        throw new ApiException(
+            'Penutupan batch memerlukan resep asli yang lengkap untuk: ' . implode(', ', $incomplete) . '.',
+            409,
+        );
+    }
+
+    $materials = [];
+    foreach ($products as $product) {
+        foreach ($product['ingredients'] as $ingredient) {
+            if (!in_array($ingredient['unit'], ['gram', 'ml', 'pcs'], true)) {
+                throw new ApiException(
+                    'Satuan bahan ' . $ingredient['name'] . ' belum valid. Perbarui data bahan baku terlebih dahulu.',
+                    409,
+                );
+            }
+            $id = $ingredient['id'];
+            if (!isset($materials[$id])) {
+                $materials[$id] = [
+                    'id' => $id,
+                    'name' => $ingredient['name'],
+                    'unit' => $ingredient['unit'],
+                    'quantity' => 0.0,
+                    'cost' => 0.0,
+                ];
+            }
+            if ($materials[$id]['unit'] !== $ingredient['unit']) {
+                throw new ApiException('Satuan bahan berubah saat menghitung kebutuhan batch.', 409);
+            }
+            $materials[$id]['quantity'] +=
+                ($ingredient['quantity'] / $product['yield_count']) * $product['quantity'];
+            $materials[$id]['cost'] +=
+                ($ingredient['cost'] / $product['yield_count']) * $product['quantity'];
+        }
+    }
+    ksort($materials);
+    return $materials;
+}
+
+// Mengurangi stok dan menyimpan snapshot kebutuhan pembelian dalam transaksi penutupan.
+function consume_batch_inventory(PDO $pdo, int $batchId): array
+{
+    $processedStmt = $pdo->prepare(
+        'SELECT stok_bahan_diproses_pada FROM batch_po WHERE id_batch = ?',
+    );
+    $processedStmt->execute([$batchId]);
+    if ($processedStmt->fetchColumn() !== null) {
+        throw new ApiException('Pemakaian stok untuk batch ini sudah pernah dicatat.', 409);
+    }
+
+    $materials = batch_material_requirements($pdo, $batchId);
+    $existing = $pdo->prepare('SELECT 1 FROM rekap_bahan_batch WHERE id_batch = ? LIMIT 1');
+    $existing->execute([$batchId]);
+    if ($existing->fetchColumn()) {
+        throw new ApiException('Pemakaian stok untuk batch ini sudah pernah dicatat.', 409);
+    }
+
+    $lockIngredient = $pdo->prepare(
+        'SELECT nama_bahan AS name, satuan AS unit, jumlah_stok AS stock
+         FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
+    );
+    $updateStock = $pdo->prepare(
+        'UPDATE bahan_baku
+         SET jumlah_stok = jumlah_stok - ?, tersedia = (jumlah_stok - ?) > 0
+         WHERE id_bahan = ? AND jumlah_stok >= ?',
+    );
+    $insertRecap = $pdo->prepare(
+        'INSERT INTO rekap_bahan_batch
+            (id_batch, id_bahan, kebutuhan_awal, stok_digunakan, jumlah_dibeli,
+             biaya_per_satuan, biaya_pembelian, satuan_bahan)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+
+    foreach ($materials as $material) {
+        $lockIngredient->execute([$material['id']]);
+        $ingredient = $lockIngredient->fetch();
+        if (!$ingredient || $ingredient['unit'] !== $material['unit']) {
+            throw new ApiException('Data bahan baku berubah saat batch ditutup. Muat ulang dan coba kembali.', 409);
+        }
+
+        $actualQuantity = $material['quantity'];
+        if (!is_finite($actualQuantity) || $actualQuantity <= 0) {
+            throw new ApiException('Jumlah kebutuhan bahan tidak valid.', 422);
+        }
+        $requiredQuantity = max(0.0001, round($actualQuantity, 4));
+        $targetQuantity = $material['unit'] === 'pcs'
+            ? (float) ceil($actualQuantity - 0.00000001)
+            : ceil($actualQuantity * 10000 - 0.00000001) / 10000;
+        $stock = (float) $ingredient['stock'];
+        $usedQuantity = min($stock, $targetQuantity);
+        $purchaseQuantity = max(0, $targetQuantity - $usedQuantity);
+        $unitCost = $material['cost'] / $actualQuantity;
+        $purchaseCost = round($unitCost * $purchaseQuantity, 2, PHP_ROUND_HALF_UP);
+        if (
+            !is_finite($requiredQuantity)
+            || !is_finite($targetQuantity)
+            || !is_finite($usedQuantity)
+            || !is_finite($purchaseQuantity)
+            || !is_finite($unitCost)
+            || !is_finite($purchaseCost)
+            || $requiredQuantity <= 0
+            || $requiredQuantity > 9999999999.9999
+            || $unitCost > 9999999999.9999
+            || $purchaseQuantity > 9999999999.9999
+            || $purchaseCost < 0
+            || $purchaseCost > 9999999999.99
+        ) {
+            throw new ApiException('Jumlah atau biaya kebutuhan bahan melewati batas penyimpanan.', 422);
+        }
+
+        if ($usedQuantity > 0) {
+            $updateStock->execute([$usedQuantity, $usedQuantity, $material['id'], $usedQuantity]);
+            if ($updateStock->rowCount() !== 1) {
+                throw new ApiException('Stok bahan berubah saat batch ditutup. Coba kembali.', 409);
+            }
+        }
+        $insertRecap->execute([
+            $batchId,
+            $material['id'],
+            number_format($requiredQuantity, 4, '.', ''),
+            number_format($usedQuantity, 4, '.', ''),
+            number_format($purchaseQuantity, 4, '.', ''),
+            number_format($unitCost, 4, '.', ''),
+            number_format($purchaseCost, 2, '.', ''),
+            $material['unit'],
+        ]);
+    }
+    $pdo->prepare(
+        'UPDATE batch_po SET stok_bahan_diproses_pada = CURRENT_TIMESTAMP WHERE id_batch = ?',
+    )->execute([$batchId]);
+    return $materials;
+}
+
+// Mencatat biaya dari sisa bahan yang benar-benar perlu dibeli, hanya sekali.
 function purchase_batch_ingredients(): never
 {
     csrf_check();
@@ -239,152 +453,41 @@ function purchase_batch_ingredients(): never
             throw new ApiException('Belanja bahan untuk batch ini sudah pernah dicatat.', 409);
         }
 
-        $orderRecipesStmt = $pdo->prepare(
-            "WITH order_quantities AS (
-                SELECT detail.id_produk AS product_id, detail.nama_produk AS product_name,
-                       SUM(detail.jumlah)::NUMERIC AS ordered_quantity
-                FROM pesanan order_record
-                JOIN detail_pesanan detail ON detail.id_pesanan = order_record.id_pesanan
-                WHERE order_record.id_batch = ?
-                  AND order_record.status_pembayaran = 'Lunas'
-                  AND order_record.status_pesanan <> 'Dibatalkan'
-                  AND order_record.status_refund <> 'Selesai'
-                GROUP BY detail.id_produk, detail.nama_produk
-             )
-             SELECT ordered.product_id, ordered.product_name, ordered.ordered_quantity,
-                    recipe.id_resep AS recipe_id, recipe.hasil_cookie AS yield_count,
-                    recipe.is_dummy,
-                    recipe_detail.id_detail_resep AS recipe_detail_id,
-                    recipe_detail.id_bahan AS ingredient_id,
-                    recipe_detail.jumlah_bahan AS batch_quantity,
-                    recipe_detail.harga_bahan AS batch_cost,
-                    ingredient.nama_bahan AS ingredient_name, ingredient.satuan AS unit
-             FROM order_quantities ordered
-             LEFT JOIN resep_produk recipe ON recipe.id_produk = ordered.product_id
-             LEFT JOIN detail_resep recipe_detail ON recipe_detail.id_resep = recipe.id_resep
-             LEFT JOIN bahan_baku ingredient ON ingredient.id_bahan = recipe_detail.id_bahan
-             ORDER BY ordered.product_name, ingredient.nama_bahan",
+        $recapStmt = $pdo->prepare(
+            'SELECT jumlah_dibeli AS quantity, biaya_pembelian AS cost
+             FROM rekap_bahan_batch WHERE id_batch = ?',
         );
-        $orderRecipesStmt->execute([$batchId]);
-        $rows = $orderRecipesStmt->fetchAll();
-        if (!$rows) {
-            throw new ApiException('Belum ada pesanan lunas yang dapat dihitung untuk batch ini.', 409);
+        $recapStmt->execute([$batchId]);
+        $materials = $recapStmt->fetchAll();
+        if (!$materials) {
+            throw new ApiException('Belum ada rekap kebutuhan bahan untuk batch ini.', 409);
         }
-
-        $products = [];
-        foreach ($rows as $row) {
-            $productId = (int) $row['product_id'];
-            if (!isset($products[$productId])) {
-                $isDummy = $row['is_dummy'] === true
-                    || $row['is_dummy'] === 1
-                    || in_array(strtolower((string) $row['is_dummy']), ['1', 't', 'true'], true);
-                $products[$productId] = [
-                    'name' => $row['product_name'],
-                    'quantity' => (float) $row['ordered_quantity'],
-                    'recipe_id' => $row['recipe_id'] === null ? null : (int) $row['recipe_id'],
-                    'yield_count' => $row['yield_count'] === null ? 0 : (int) $row['yield_count'],
-                    'is_dummy' => $isDummy,
-                    'ingredients' => [],
-                ];
-            }
-            if ($row['ingredient_id'] !== null) {
-                $products[$productId]['ingredients'][] = [
-                    'id' => (int) $row['ingredient_id'],
-                    'name' => $row['ingredient_name'],
-                    'unit' => $row['unit'],
-                    'quantity' => (float) $row['batch_quantity'],
-                    'cost' => (float) $row['batch_cost'],
-                ];
-            }
-        }
-
-        $incomplete = [];
-        foreach ($products as $product) {
-            if (
-                $product['recipe_id'] === null
-                || $product['yield_count'] < 1
-                || $product['is_dummy']
-                || !$product['ingredients']
-            ) {
-                $incomplete[] = $product['name'];
-            }
-        }
-        if ($incomplete) {
-            throw new ApiException(
-                'Belanja dibatalkan. Lengkapi resep asli terlebih dahulu untuk: ' . implode(', ', $incomplete) . '.',
-                409,
-            );
-        }
-
-        $materials = [];
-        foreach ($products as $product) {
-            foreach ($product['ingredients'] as $ingredient) {
-                if (!in_array($ingredient['unit'], ['gram', 'ml', 'pcs'], true)) {
-                    throw new ApiException(
-                        'Satuan bahan ' . $ingredient['name'] . ' belum valid. Perbarui data bahan baku terlebih dahulu.',
-                        409,
-                    );
-                }
-                $id = $ingredient['id'];
-                if (!isset($materials[$id])) {
-                    $materials[$id] = [
-                        'id' => $id,
-                        'name' => $ingredient['name'],
-                        'unit' => $ingredient['unit'],
-                        'quantity' => 0.0,
-                        'cost' => 0.0,
-                    ];
-                }
-                if ($materials[$id]['unit'] !== $ingredient['unit']) {
-                    throw new ApiException('Satuan bahan berubah saat menghitung kebutuhan belanja.', 409);
-                }
-                $materials[$id]['quantity'] +=
-                    ($ingredient['quantity'] / $product['yield_count']) * $product['quantity'];
-                $materials[$id]['cost'] +=
-                    ($ingredient['cost'] / $product['yield_count']) * $product['quantity'];
-            }
-        }
-
-        ksort($materials);
-        $totalCost = 0.0;
-        foreach ($materials as $material) {
-            $requiredQuantity = $material['quantity'];
-            $purchaseQuantity = $material['unit'] === 'pcs'
-                ? (float) ceil($requiredQuantity - 0.00000001)
-                : round($requiredQuantity, 4);
-            $unitCost = $requiredQuantity > 0 ? $material['cost'] / $requiredQuantity : 0;
-            $purchaseCost = round(
-                $material['cost'] + max(0, $purchaseQuantity - $requiredQuantity) * $unitCost,
-                2,
-                PHP_ROUND_HALF_UP,
-            );
-            if (
-                !is_finite($purchaseQuantity)
-                || !is_finite($purchaseCost)
-                || $purchaseQuantity <= 0
-                || $purchaseQuantity > 9999999999.9999
-                || $purchaseCost < 0
-                || $purchaseCost > 9999999999.99
-            ) {
-                throw new ApiException('Jumlah atau biaya belanja bahan melewati batas penyimpanan.', 422);
-            }
-            $totalCost += $purchaseCost;
-        }
-
-        if (!is_finite($totalCost) || $totalCost < 0 || $totalCost > 9999999999.99) {
+        $totalCost = array_sum(array_map(static fn(array $item): float => (float) $item['cost'], $materials));
+        $totalPurchaseQuantity = array_sum(
+            array_map(static fn(array $item): float => (float) $item['quantity'], $materials),
+        );
+        if (
+            !is_finite($totalCost)
+            || $totalCost < 0
+            || $totalCost > 9999999999.99
+            || !is_finite($totalPurchaseQuantity)
+        ) {
             throw new ApiException('Total biaya belanja melewati batas penyimpanan.', 422);
         }
-        $expenseInsert = $pdo->prepare(
-            "INSERT INTO pengeluaran
-                (id_batch, id_bahan, jenis_pengeluaran, keterangan, total_pengeluaran,
-                 jumlah_bahan, satuan_bahan, is_belanja_rekap, tanggal_pengeluaran)
-             VALUES (?, NULL, 'Bahan Baku', ?, ?, NULL, NULL, TRUE, CURRENT_DATE)",
-        );
-        $expenseInsert->execute([
-            $batchId,
-            'Rekap Bahan Baku Batch ' . $batch['name'],
-            number_format($totalCost, 2, '.', ''),
-        ]);
+
+        if ($totalPurchaseQuantity > 0) {
+            $expenseInsert = $pdo->prepare(
+                "INSERT INTO pengeluaran
+                    (id_batch, id_bahan, jenis_pengeluaran, keterangan, total_pengeluaran,
+                     jumlah_bahan, satuan_bahan, is_belanja_rekap, tanggal_pengeluaran)
+                 VALUES (?, NULL, 'Bahan Baku', ?, ?, NULL, NULL, TRUE, CURRENT_DATE)",
+            );
+            $expenseInsert->execute([
+                $batchId,
+                'Rekap Bahan Baku Batch ' . $batch['name'],
+                number_format($totalCost, 2, '.', ''),
+            ]);
+        }
 
         $pdo->prepare(
             'UPDATE batch_po SET bahan_baku_dibelanjakan_pada = CURRENT_TIMESTAMP
@@ -399,7 +502,9 @@ function purchase_batch_ingredients(): never
     }
 
     json_response([
-        'message' => 'Belanja bahan berhasil dicatat dalam satu pengeluaran rekap untuk batch ini.',
+        'message' => $totalPurchaseQuantity > 0
+            ? 'Belanja bahan sesuai sisa kebutuhan berhasil dicatat.'
+            : 'Stok bahan mencukupi seluruh kebutuhan; tidak ada pembelian yang perlu dicatat.',
         'total_amount' => round($totalCost, 2),
     ]);
 }
