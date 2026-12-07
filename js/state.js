@@ -87,6 +87,7 @@ const YM = new Date().toLocaleDateString('sv-SE').slice(0, 7);
 // Data utama aplikasi disimpan di memori; keranjang dan draft feedback disimpan
 // di browser agar tidak hilang ketika halaman dimuat ulang.
 let products = [],
+    popularCookies = [],
     cats = [],
     orders = [],
     activeBatch = null,
@@ -191,6 +192,7 @@ async function loadBootstrap() {
     csrf = data.csrf;
     user = mapUser(data.user);
     products = data.products.map(mapProduct);
+    popularCookies = (data.popular_cookies || []).map(mapProduct);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
     activeBatch = data.active_batch
         ? {
@@ -228,6 +230,7 @@ async function loadAdminData() {
     outs = data.expenses.map(value => ({
         id: Number(value.id),
         batchId: Number(value.batch_id),
+        orderId: value.order_id === null ? null : Number(value.order_id),
         type: value.type || 'Bahan Baku',
         isBatchPurchase: Boolean(value.batch_purchase),
         bulan: value.expense_date.slice(0, 7),

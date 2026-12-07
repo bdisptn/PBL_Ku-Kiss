@@ -694,6 +694,9 @@ function syncExpenseType() {
 
 function outForm(id) {
     const expense = outs.find(value => value.id === id);
+    if (expense?.type === 'Refund' || expense?.orderId) {
+        return flash('Catatan refund dibuat otomatis dan tidak dapat diedit.');
+    }
     if (expense?.isBatchPurchase) {
         return flash('Catatan hasil Belanja sekarang tidak dapat diedit.');
     }

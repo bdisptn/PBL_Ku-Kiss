@@ -550,6 +550,7 @@ function update_order(string $action, array $user): never
             'SELECT id_pesanan AS id, id_pelanggan AS customer_id,
               status_pembayaran AS payment_status,
               status_pesanan AS status, status_refund AS refund_status,
+              total_harga AS total,
               metode_pengambilan AS fulfillment,
               bukti_sebelum_path AS evidence_before_path,
               bukti_sesudah_path AS evidence_after_path
@@ -614,6 +615,14 @@ function update_order(string $action, array $user): never
                 "UPDATE pesanan SET status_refund = 'Selesai', refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
          WHERE id_pesanan = ?",
             )->execute([$user['id'], $id]);
+            if ((float) $order['total'] > 0) {
+                $pdo->prepare(
+                    "INSERT INTO pengeluaran
+                        (id_pesanan, jenis_pengeluaran, keterangan, total_pengeluaran, tanggal_pengeluaran)
+                     VALUES (?, 'Refund', ?, ?, CURRENT_DATE)
+                     ON CONFLICT DO NOTHING",
+                )->execute([$id, 'Refund pesanan #' . $id, $order['total']]);
+            }
             notify_customer(
                 $pdo,
                 (int) $order['customer_id'],

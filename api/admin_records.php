@@ -189,6 +189,7 @@ function save_expense(): never
             $existingStmt = $pdo->prepare(
                 'SELECT id_bahan AS ingredient_id, satuan_bahan AS unit,
                         jenis_pengeluaran AS type, jumlah_bahan AS quantity,
+                        id_pesanan AS order_id,
                         CASE WHEN is_belanja_rekap IS TRUE THEN 1 ELSE 0 END AS batch_purchase
                  FROM pengeluaran WHERE id_pengeluaran = ? FOR UPDATE',
             );
@@ -199,6 +200,9 @@ function save_expense(): never
             }
             if ((int) $existing['batch_purchase'] === 1) {
                 throw new ApiException('Catatan yang dibuat dari rekap belanja tidak dapat diedit.', 409);
+            }
+            if ($existing['type'] === 'Refund' || $existing['order_id'] !== null) {
+                throw new ApiException('Catatan refund dibuat otomatis dan tidak dapat diedit.', 409);
             }
             if ($existing['type'] !== $type) {
                 throw new ApiException('Jenis pengeluaran yang sudah dicatat tidak dapat diubah.', 409);
@@ -295,6 +299,14 @@ function delete_record(string $resource): never
         if ($batchPurchase->fetchColumn()) {
             throw new ApiException('Catatan hasil Belanja sekarang tidak dapat dihapus.', 409);
         }
+        $refundExpense = db()->prepare(
+            "SELECT 1 FROM pengeluaran
+             WHERE id_pengeluaran = ? AND (jenis_pengeluaran = 'Refund' OR id_pesanan IS NOT NULL)",
+        );
+        $refundExpense->execute([$id]);
+        if ($refundExpense->fetchColumn()) {
+            throw new ApiException('Catatan refund dibuat otomatis dan tidak dapat dihapus.', 409);
+        }
     }
     if ($resource === 'ingredient') {
         $recipeUsage = db()->prepare('SELECT 1 FROM detail_resep WHERE id_bahan = ? LIMIT 1');
@@ -309,13 +321,17 @@ function delete_record(string $resource): never
         $pdo->beginTransaction();
         try {
             $expenseStmt = $pdo->prepare(
-                'SELECT id_bahan AS ingredient_id, jumlah_bahan AS quantity
+                'SELECT id_bahan AS ingredient_id, jumlah_bahan AS quantity,
+                        jenis_pengeluaran AS type, id_pesanan AS order_id
                  FROM pengeluaran WHERE id_pengeluaran = ? FOR UPDATE',
             );
             $expenseStmt->execute([$id]);
             $expense = $expenseStmt->fetch();
             if (!$expense) {
                 throw new ApiException('Data tidak ditemukan.', 404);
+            }
+            if ($expense['type'] === 'Refund' || $expense['order_id'] !== null) {
+                throw new ApiException('Catatan refund dibuat otomatis dan tidak dapat dihapus.', 409);
             }
             if ($expense['ingredient_id'] !== null && $expense['quantity'] !== null) {
                 $ingredientStmt = $pdo->prepare(

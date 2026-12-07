@@ -420,7 +420,9 @@ const P = {
                 <div class="home-popular-heading">
                     <h2 id="popularCookiesTitle">Cookies Terpopuler</h2>
                 </div>
-                <div class="popular-list">${[3, 4, 5].map(i => `<button type="button" class="popular-card hov" onclick="go(${i})" aria-label="Lihat ${prod(i).nama}"><img class="pop mb-2" src="${productImage(prod(i).img)}" alt="${prod(i).nama}"><span class="popular-name">${prod(i).nama}</span></button>`).join('')}</div>
+                ${popularCookies.length
+                    ? `<div class="popular-list">${popularCookies.map(product => `<button type="button" class="popular-card hov" onclick="go(${product.id})" aria-label="Lihat ${escapeHTML(product.nama)}"><img class="pop mb-2" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}"><span class="popular-name">${escapeHTML(product.nama)}</span></button>`).join('')}</div>`
+                    : '<p class="text-muted small mb-0">Belum ada penjualan cookies bulan ini.</p>'}
             </section>
         </div>
     <div class="pill mx-auto my-4 catalog-heading">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>

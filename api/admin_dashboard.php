@@ -5,7 +5,8 @@ function admin_summary(array $admin): array
     $orders = order_list(null);
     $expenses = db()
         ->query(
-            'SELECT id_pengeluaran AS id, id_batch AS batch_id, id_bahan AS ingredient_id,
+            'SELECT id_pengeluaran AS id, id_pesanan AS order_id,
+            id_batch AS batch_id, id_bahan AS ingredient_id,
             jenis_pengeluaran AS type, is_belanja_rekap AS batch_purchase,
             tanggal_pengeluaran AS expense_date,
             COALESCE(keterangan, \'\') AS description, total_pengeluaran AS amount,
@@ -46,6 +47,7 @@ function admin_summary(array $admin): array
     unset($item);
     foreach ($expenses as &$expense) {
         $expense['id'] = (int) $expense['id'];
+        $expense['order_id'] = $expense['order_id'] === null ? null : (int) $expense['order_id'];
         $expense['ingredient_id'] = $expense['ingredient_id'] === null ? null : (int) $expense['ingredient_id'];
         $expense['amount'] = (float) $expense['amount'];
         $expense['quantity'] = $expense['quantity'] === null ? null : (float) $expense['quantity'];

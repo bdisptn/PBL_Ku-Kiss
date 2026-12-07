@@ -22,6 +22,32 @@ function product_list(bool $includeInactive = false): array
     return $products;
 }
 
+// Cookies terlaris berdasarkan kuantitas pesanan lunas pada bulan berjalan.
+function popular_cookie_list(): array
+{
+    return db()
+        ->query(
+            "SELECT p.id_produk AS id, p.kode_produk AS code, p.nama_produk AS name,
+                    p.deskripsi AS description, p.harga AS price,
+                    p.gambar AS image_path, c.id_kategori AS category_id,
+                    c.nama_kategori AS category_name, p.aktif AS active,
+                    SUM(detail.jumlah)::INTEGER AS sold_quantity
+             FROM pesanan order_record
+             JOIN detail_pesanan detail ON detail.id_pesanan = order_record.id_pesanan
+             JOIN produk p ON p.id_produk = detail.id_produk AND p.aktif = TRUE
+             JOIN kategori c ON c.id_kategori = p.id_kategori AND c.nama_kategori = 'Cookies'
+             WHERE order_record.status_pembayaran = 'Lunas'
+               AND order_record.status_pesanan <> 'Dibatalkan'
+               AND order_record.status_refund <> 'Selesai'
+               AND order_record.tanggal_pesan >= date_trunc('month', CURRENT_DATE)
+               AND order_record.tanggal_pesan < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
+             GROUP BY p.id_produk, c.id_kategori
+             ORDER BY sold_quantity DESC, p.nama_produk, p.id_produk
+             LIMIT 3",
+        )
+        ->fetchAll();
+}
+
 // Daftar kategori yang ditampilkan pada katalog dan formulir produk.
 function category_list(): array
 {

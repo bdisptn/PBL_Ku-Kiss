@@ -14,6 +14,8 @@ const paidOrderIncome = list =>
     list
         .filter(order => order.payment_status === 'Lunas' && order.refund_status !== 'Selesai')
         .reduce((total, order) => total + order.total, 0);
+const paidOrderGrossIncome = list =>
+    list.filter(order => order.payment_status === 'Lunas').reduce((total, order) => total + order.total, 0);
 const orderBatch = order => {
     return batches.find(batch => batch.id === Number(order.batch_id)) || null;
 };
@@ -22,7 +24,7 @@ const batchExpenses = batch =>
     outs
         .filter(expense => expense.batchId === batch.id)
         .reduce((total, expense) => total + expense.jumlah, 0);
-const incomeForMonth = month => paidOrderIncome(orders.filter(order => order.tgl.startsWith(month)));
+const incomeForMonth = month => paidOrderGrossIncome(orders.filter(order => order.tgl.startsWith(month)));
 const expensesForMonth = month =>
     outs.filter(expense => expense.bulan === month).reduce((total, expense) => total + expense.jumlah, 0);
 const reportMonths = () =>
@@ -425,10 +427,16 @@ const A = {
         });
         const expenseRows = outs.map((expense, index) => {
             const typeBadge =
-                expense.type === 'Bahan Baku' ? 'text-bg-primary' : 'text-bg-secondary';
+                expense.type === 'Refund'
+                    ? 'text-bg-danger'
+                    : expense.type === 'Bahan Baku'
+                      ? 'text-bg-primary'
+                      : 'text-bg-secondary';
             const actions = expense.isBatchPurchase
                 ? '<span class="badge text-bg-light">Dari belanja rekap</span>'
-                : acts(`outForm(${expense.id})`);
+                : expense.type === 'Refund' || expense.orderId
+                  ? '<span class="badge text-bg-light">Otomatis · Refund</span>'
+                  : acts(`outForm(${expense.id})`);
             return `<tr><td>${index + 1}</td><td>${batchHtml(expense.tanggal)}</td>
                 <td><span class="badge ${typeBadge}">${batchHtml(expense.type)}</span></td>
                 <td>${batchHtml(expense.keterangan || '-')}</td>
@@ -452,18 +460,25 @@ function reportDetail(bulan) {
     const periode = /^\d{4}-\d{2}$/.test(bulan || '') ? bulan : YM;
     const namaBulan = BULAN[Number(periode.slice(5, 7)) - 1] || 'Laporan';
     const daftar = orders.filter(order => order.tgl.startsWith(periode));
-    const lunas = daftar.filter(order => order.payment_status === 'Lunas' && order.refund_status !== 'Selesai');
-    const masuk = paidOrderIncome(lunas);
+    const lunas = daftar.filter(order => order.payment_status === 'Lunas');
+    const masuk = paidOrderGrossIncome(lunas);
     const keluar = expensesForMonth(periode);
     return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-      <div><h4>Laporan Pemasukan ${namaBulan} ${periode.slice(0, 4)}</h4><p class="text-muted mb-0">Pesanan lunas: ${lunas.length} · Belum lunas: ${daftar.filter(order => order.payment_status !== 'Lunas').length} · Produk diproduksi: ${orderUnits(lunas)}</p></div>
+      <div><h4>Laporan Pemasukan ${namaBulan} ${periode.slice(0, 4)}</h4><p class="text-muted mb-0">Pesanan lunas: ${lunas.length} · Refund selesai: ${lunas.filter(order => order.refund_status === 'Selesai').length} · Belum lunas: ${daftar.filter(order => order.payment_status !== 'Lunas').length}</p></div>
       <button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button>
     </div>
     ${tbl(
         ['No.', 'Tanggal pesanan', 'Batch', 'Pelanggan', 'Item Dibeli', 'Pembayaran', 'Total'],
         daftar.map(
-            (order, index) =>
-                `<tr><td>${index + 1}</td><td>${formatDateTime(order.tgl)}</td><td>${batchHtml(order.batch_name || (order.batch_id ? `Batch ${order.batch_id}` : '-'))}</td><td>${batchHtml(order.nama)}</td><td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${batchHtml(order.payment_status)}</td><td>${order.payment_status === 'Lunas' ? rp(order.total) : '<span class="text-muted">Belum masuk pemasukan</span>'}</td></tr>`,
+            (order, index) => {
+                const paymentStatus =
+                    order.payment_status === 'Lunas' && order.refund_status === 'Selesai'
+                        ? 'Lunas · Refund'
+                        : order.payment_status === 'Lunas' && order.refund_status === 'Menunggu'
+                          ? 'Lunas · Refund menunggu'
+                          : order.payment_status;
+                return `<tr><td>${index + 1}</td><td>${formatDateTime(order.tgl)}</td><td>${batchHtml(order.batch_name || (order.batch_id ? `Batch ${order.batch_id}` : '-'))}</td><td>${batchHtml(order.nama)}</td><td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${batchHtml(paymentStatus)}</td><td>${order.payment_status === 'Lunas' ? rp(order.total) : '<span class="text-muted">Belum masuk pemasukan</span>'}</td></tr>`;
+            },
         ),
         '',
         true,
