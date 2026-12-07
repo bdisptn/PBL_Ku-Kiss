@@ -148,10 +148,25 @@ function save_expense(): never
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        $batchId = null;
+        if ($id < 1) {
+            $batchStmt = $pdo->query(
+                "SELECT id_batch FROM batch_po
+                 WHERE status_batch = 'dibuka'
+                   AND tanggal_buka <= CURRENT_DATE
+                   AND tanggal_tutup >= CURRENT_DATE
+                 ORDER BY tanggal_buka DESC, id_batch DESC
+                 LIMIT 1 FOR UPDATE",
+            );
+            $activeBatchId = $batchStmt->fetchColumn();
+            $batchId = $activeBatchId === false ? null : (int) $activeBatchId;
+        }
+
         $ingredient = null;
         if ($type === 'Bahan Baku') {
             $ingredientStmt = $pdo->prepare(
-                'SELECT nama_bahan AS name, satuan AS unit FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
+                'SELECT nama_bahan AS name, satuan AS unit, jumlah_stok AS stock
+                 FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
             );
             $ingredientStmt->execute([$ingredientId]);
             $ingredient = $ingredientStmt->fetch();
@@ -173,7 +188,7 @@ function save_expense(): never
         if ($id > 0) {
             $existingStmt = $pdo->prepare(
                 'SELECT id_bahan AS ingredient_id, satuan_bahan AS unit,
-                        jenis_pengeluaran AS type,
+                        jenis_pengeluaran AS type, jumlah_bahan AS quantity,
                         CASE WHEN is_belanja_rekap IS TRUE THEN 1 ELSE 0 END AS batch_purchase
                  FROM pengeluaran WHERE id_pengeluaran = ? FOR UPDATE',
             );
@@ -204,17 +219,14 @@ function save_expense(): never
             );
             $stmt->execute([$ingredientId, $type, $date, $description, $amount, $quantityString, $unit, $id]);
             $expenseId = $id;
+            $stockDelta = $type === 'Bahan Baku'
+                ? $quantity - (
+                    (int) $existing['ingredient_id'] === $ingredientId
+                        ? (float) ($existing['quantity'] ?? 0)
+                        : 0
+                )
+                : 0;
         } else {
-            $batchStmt = $pdo->query(
-                "SELECT id_batch FROM batch_po
-                 WHERE status_batch = 'dibuka'
-                   AND tanggal_buka <= CURRENT_DATE
-                   AND tanggal_tutup >= CURRENT_DATE
-                 ORDER BY tanggal_buka DESC, id_batch DESC
-                 LIMIT 1 FOR UPDATE",
-            );
-            $batchId = $batchStmt->fetchColumn();
-            $batchId = $batchId === false ? null : (int) $batchId;
             $stmt = $pdo->prepare(
                 'INSERT INTO pengeluaran
                     (id_batch, id_bahan, jenis_pengeluaran, tanggal_pengeluaran, keterangan,
@@ -231,6 +243,21 @@ function save_expense(): never
             $stmt->bindValue(8, $unit, $unit === null ? PDO::PARAM_NULL : PDO::PARAM_STR);
             $stmt->execute();
             $expenseId = (int) $stmt->fetchColumn();
+            $stockDelta = $type === 'Bahan Baku' ? $quantity : 0;
+        }
+
+        if ($type === 'Bahan Baku' && $stockDelta !== 0.0) {
+            $updatedStock = (float) $ingredient['stock'] + $stockDelta;
+            if ($updatedStock < -0.00000001 || !is_finite($updatedStock)) {
+                throw new ApiException('Stok bahan tidak mencukupi untuk perubahan catatan pengeluaran ini.', 409);
+            }
+            $pdo->prepare(
+                'UPDATE bahan_baku SET jumlah_stok = ?, tersedia = ? WHERE id_bahan = ?',
+            )->execute([
+                number_format(max(0, $updatedStock), 4, '.', ''),
+                $updatedStock > 0,
+                $ingredientId,
+            ]);
         }
         $pdo->commit();
     } catch (Throwable $error) {
@@ -277,10 +304,57 @@ function delete_record(string $resource): never
         }
     }
     [$tableName, $idColumn] = $table;
-    $stmt = db()->prepare("DELETE FROM $tableName WHERE $idColumn = ?");
-    $stmt->execute([$id]);
-    if ($stmt->rowCount() < 1) {
-        json_response(['error' => 'Data tidak ditemukan.'], 404);
+    if ($resource === 'expense') {
+        $pdo = db();
+        $pdo->beginTransaction();
+        try {
+            $expenseStmt = $pdo->prepare(
+                'SELECT id_bahan AS ingredient_id, jumlah_bahan AS quantity
+                 FROM pengeluaran WHERE id_pengeluaran = ? FOR UPDATE',
+            );
+            $expenseStmt->execute([$id]);
+            $expense = $expenseStmt->fetch();
+            if (!$expense) {
+                throw new ApiException('Data tidak ditemukan.', 404);
+            }
+            if ($expense['ingredient_id'] !== null && $expense['quantity'] !== null) {
+                $ingredientStmt = $pdo->prepare(
+                    'SELECT jumlah_stok AS stock FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
+                );
+                $ingredientStmt->execute([(int) $expense['ingredient_id']]);
+                $ingredient = $ingredientStmt->fetch();
+                if ($ingredient && (float) $ingredient['stock'] + 0.00000001 < (float) $expense['quantity']) {
+                    throw new ApiException(
+                        'Catatan tidak dapat dihapus karena stok saat ini sudah menggunakan bahan tersebut.',
+                        409,
+                    );
+                }
+                if ($ingredient) {
+                    $remainingStock = max(0, (float) $ingredient['stock'] - (float) $expense['quantity']);
+                    $pdo->prepare(
+                        'UPDATE bahan_baku SET jumlah_stok = ?, tersedia = ? WHERE id_bahan = ?',
+                    )->execute([
+                        number_format($remainingStock, 4, '.', ''),
+                        $remainingStock > 0,
+                        (int) $expense['ingredient_id'],
+                    ]);
+                }
+            }
+            $stmt = $pdo->prepare("DELETE FROM $tableName WHERE $idColumn = ?");
+            $stmt->execute([$id]);
+            $pdo->commit();
+        } catch (Throwable $error) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $error;
+        }
+    } else {
+        $stmt = db()->prepare("DELETE FROM $tableName WHERE $idColumn = ?");
+        $stmt->execute([$id]);
+        if ($stmt->rowCount() < 1) {
+            json_response(['error' => 'Data tidak ditemukan.'], 404);
+        }
     }
     json_response(['message' => 'Data berhasil dihapus.']);
 }
@@ -292,26 +366,54 @@ function save_ingredient(): never
     $data = request_data();
     $id = positive_int($data['id'] ?? 0, 'ID bahan baku');
     $name = valid_text($data['name'] ?? '', 'Nama bahan baku', 100);
-    $available = $data['available'] ?? null;
-    if (!is_bool($available)) {
-        json_response(['error' => 'Status ketersediaan bahan baku tidak valid.'], 422);
-    }
     $unit = $data['unit'] ?? null;
     if (!is_string($unit) || !in_array($unit, ['gram', 'pcs', 'ml'], true)) {
         json_response(['error' => 'Satuan bahan baku tidak valid.'], 422);
+    }
+    $stockValue = $data['stock_quantity'] ?? null;
+    if (!is_int($stockValue) && !is_float($stockValue) && !is_string($stockValue)) {
+        json_response(['error' => 'Jumlah stok tidak valid.'], 422);
+    }
+    $stockString = trim((string) $stockValue);
+    if (!preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,4})?$/D', $stockString)) {
+        json_response(['error' => 'Jumlah stok harus nol atau lebih dan maksimal empat angka desimal.'], 422);
+    }
+    $stockQuantity = (float) $stockString;
+    if (
+        !is_finite($stockQuantity)
+        || $stockQuantity > 9999999999.9999
+        || ($unit === 'pcs' && floor($stockQuantity) !== $stockQuantity)
+    ) {
+        json_response(['error' => 'Stok pcs harus bilangan bulat dan semua stok harus dalam batas penyimpanan.'], 422);
+    }
+    $expectedStockValue = $data['expected_stock_quantity'] ?? null;
+    if (!is_int($expectedStockValue) && !is_float($expectedStockValue) && !is_string($expectedStockValue)) {
+        json_response(['error' => 'Stok awal formulir tidak valid. Muat ulang data bahan baku.'], 422);
+    }
+    $expectedStockString = trim((string) $expectedStockValue);
+    if (!preg_match('/^[0-9]{1,10}(?:\.[0-9]{1,4})?$/D', $expectedStockString)) {
+        json_response(['error' => 'Stok awal formulir tidak valid. Muat ulang data bahan baku.'], 422);
     }
 
     $pdo = db();
     $pdo->beginTransaction();
     try {
         if ($id > 0) {
-            $existingStmt = $pdo->prepare('SELECT satuan AS unit FROM bahan_baku WHERE id_bahan = ? FOR UPDATE');
+            $existingStmt = $pdo->prepare(
+                'SELECT satuan AS unit, jumlah_stok AS stock FROM bahan_baku WHERE id_bahan = ? FOR UPDATE',
+            );
             $existingStmt->execute([$id]);
             $existing = $existingStmt->fetch();
             if (!$existing) {
                 throw new ApiException('Bahan baku tidak ditemukan.', 404);
             }
+            if (abs((float) $existing['stock'] - (float) $expectedStockString) > 0.00000001) {
+                throw new ApiException('Stok bahan berubah sejak formulir dibuka. Muat ulang data dan coba kembali.', 409);
+            }
             if ($existing['unit'] !== null && $existing['unit'] !== $unit) {
+                if ((float) $existing['stock'] > 0) {
+                    throw new ApiException('Satuan tidak dapat diubah selama bahan masih memiliki stok.', 409);
+                }
                 $hasExpenses = $pdo->prepare('SELECT 1 FROM pengeluaran WHERE id_bahan = ? LIMIT 1');
                 $hasExpenses->execute([$id]);
                 $hasRecipes = $pdo->prepare(
@@ -332,21 +434,28 @@ function save_ingredient(): never
                 }
             }
             $stmt = $pdo->prepare(
-                'UPDATE bahan_baku SET nama_bahan = ?, tersedia = ?, satuan = ? WHERE id_bahan = ?',
+                'UPDATE bahan_baku SET nama_bahan = ?, tersedia = ?,
+                 satuan = ?, jumlah_stok = ?
+                 WHERE id_bahan = ?',
             );
             $stmt->bindValue(1, $name, PDO::PARAM_STR);
-            $stmt->bindValue(2, $available, PDO::PARAM_BOOL);
+            $stmt->bindValue(2, $stockQuantity > 0, PDO::PARAM_BOOL);
             $stmt->bindValue(3, $unit, PDO::PARAM_STR);
-            $stmt->bindValue(4, $id, PDO::PARAM_INT);
+            $stmt->bindValue(4, $stockString, PDO::PARAM_STR);
+            $stmt->bindValue(5, $id, PDO::PARAM_INT);
             $stmt->execute();
             $pdo->prepare(
                 'UPDATE pengeluaran SET satuan_bahan = ? WHERE id_bahan = ? AND satuan_bahan IS NULL',
             )->execute([$unit, $id]);
         } else {
-            $stmt = $pdo->prepare('INSERT INTO bahan_baku (nama_bahan, tersedia, satuan) VALUES (?, ?, ?)');
+            $stmt = $pdo->prepare(
+                'INSERT INTO bahan_baku (nama_bahan, tersedia, satuan, jumlah_stok)
+                 VALUES (?, ?, ?, ?)',
+            );
             $stmt->bindValue(1, $name, PDO::PARAM_STR);
-            $stmt->bindValue(2, $available, PDO::PARAM_BOOL);
+            $stmt->bindValue(2, $stockQuantity > 0, PDO::PARAM_BOOL);
             $stmt->bindValue(3, $unit, PDO::PARAM_STR);
+            $stmt->bindValue(4, $stockString, PDO::PARAM_STR);
             $stmt->execute();
         }
         $pdo->commit();

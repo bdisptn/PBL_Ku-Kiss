@@ -93,6 +93,7 @@ let products = [],
     outs = [],
     batches = [],
     batchProductRecap = [],
+    batchMaterialRecap = [],
     recipes = [],
     deliveryAreas = [];
 let cart = load('cart', []),
@@ -103,9 +104,6 @@ let cart = load('cart', []),
     ordersLoaded = false;
 let ingredients = [];
 const BAHAN_UNITS = ['gram', 'pcs', 'ml'];
-// TODO: ganti stok dan satuan lokal ini dengan endpoint asli.
-let mockIngredientStocks = load('mockIngredientStocks', {}),
-    mockIngredientUnits = load('mockIngredientUnits', {});
 let adminNotificationItems = [];
 let adminFeedbackItems = [];
 let q = '',
@@ -249,15 +247,8 @@ async function loadAdminData() {
     }));
     ingredients = data.ingredients.map(value => {
         const id = Number(value.id);
-        const unit = BAHAN_UNITS.includes(value.unit)
-            ? value.unit
-            : BAHAN_UNITS.includes(mockIngredientUnits[id])
-              ? mockIngredientUnits[id]
-              : 'gram';
-        const apiStock = value.stock_quantity ?? (unit === 'gram' ? value.stock_grams : undefined);
-        const stockQuantity = Number(apiStock ?? mockIngredientStocks[id] ?? (value.available ? 1000 : 0));
-        mockIngredientStocks[id] = stockQuantity;
-        mockIngredientUnits[id] = unit;
+        const unit = BAHAN_UNITS.includes(value.unit) ? value.unit : 'gram';
+        const stockQuantity = Number(value.stock_quantity ?? 0);
         return {
             id,
             name: value.name,
@@ -280,8 +271,6 @@ async function loadAdminData() {
             batchCost: Number(item.batch_cost),
         })),
     }));
-    save('mockIngredientStocks', mockIngredientStocks);
-    save('mockIngredientUnits', mockIngredientUnits);
     batches = data.batches.map(value => ({
         id: Number(value.id),
         nama: value.name,
@@ -289,6 +278,7 @@ async function loadAdminData() {
         selesai: value.end_date,
         status: value.status,
         materialsPurchasedAt: value.materials_purchased_at || '',
+        inventoryProcessedAt: value.inventory_processed_at || '',
     }));
     const today = new Date().toLocaleDateString('sv-SE');
     const currentBatch = data.batches.find(
@@ -307,6 +297,16 @@ async function loadAdminData() {
         productId: Number(value.product_id),
         nama: value.product_name,
         jumlah: Number(value.quantity),
+    }));
+    batchMaterialRecap = (data.batch_material_recap || []).map(value => ({
+        batchId: Number(value.batch_id),
+        ingredientId: Number(value.ingredient_id),
+        requiredQuantity: Number(value.required_quantity),
+        stockUsed: Number(value.stock_used),
+        purchaseQuantity: Number(value.purchase_quantity),
+        unitCost: Number(value.unit_cost),
+        purchaseCost: Number(value.purchase_cost),
+        unit: value.unit,
     }));
     syncAdminNotifications(data);
     adminDataLoaded = true;

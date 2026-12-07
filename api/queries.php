@@ -38,12 +38,14 @@ function ingredient_list(): array
 {
     $items = db()
         ->query(
-            'SELECT id_bahan AS id, nama_bahan AS name, tersedia AS available, satuan AS unit
+            'SELECT id_bahan AS id, nama_bahan AS name, jumlah_stok AS stock_quantity,
+                    jumlah_stok > 0 AS available, satuan AS unit
      FROM bahan_baku ORDER BY nama_bahan',
         )
         ->fetchAll();
     foreach ($items as &$item) {
         $item['id'] = (int) $item['id'];
+        $item['stock_quantity'] = (float) $item['stock_quantity'];
         $item['available'] = filter_var($item['available'], FILTER_VALIDATE_BOOLEAN);
     }
     unset($item);
@@ -113,7 +115,8 @@ function batch_list(): array
         ->query(
             'SELECT id_batch AS id, nama_batch AS name, tanggal_buka AS start_date,
             tanggal_tutup AS end_date, status_batch AS status,
-            bahan_baku_dibelanjakan_pada AS materials_purchased_at
+            bahan_baku_dibelanjakan_pada AS materials_purchased_at,
+            stok_bahan_diproses_pada AS inventory_processed_at
      FROM batch_po ORDER BY tanggal_buka DESC, id_batch DESC',
         )
         ->fetchAll();
@@ -154,6 +157,31 @@ function batch_product_recap(): array
      ORDER BY b.id_batch DESC, d.nama_produk",
         )
         ->fetchAll();
+}
+
+// Snapshot stok yang dipakai dan jumlah yang perlu dibeli saat batch ditutup.
+function batch_material_recap(): array
+{
+    $items = db()
+        ->query(
+            'SELECT id_batch AS batch_id, id_bahan AS ingredient_id,
+                    kebutuhan_awal AS required_quantity, stok_digunakan AS stock_used,
+                    jumlah_dibeli AS purchase_quantity, biaya_per_satuan AS unit_cost,
+                    biaya_pembelian AS purchase_cost, satuan_bahan AS unit
+             FROM rekap_bahan_batch ORDER BY id_batch DESC, id_bahan',
+        )
+        ->fetchAll();
+    foreach ($items as &$item) {
+        $item['batch_id'] = (int) $item['batch_id'];
+        $item['ingredient_id'] = (int) $item['ingredient_id'];
+        $item['required_quantity'] = (float) $item['required_quantity'];
+        $item['stock_used'] = (float) $item['stock_used'];
+        $item['purchase_quantity'] = (float) $item['purchase_quantity'];
+        $item['unit_cost'] = (float) $item['unit_cost'];
+        $item['purchase_cost'] = (float) $item['purchase_cost'];
+    }
+    unset($item);
+    return $items;
 }
 
 // Membentuk riwayat pesanan; admin melihat semua, pelanggan hanya miliknya.

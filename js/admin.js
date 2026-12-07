@@ -310,6 +310,11 @@ function startAdminNotificationPolling() {
     }, 30000);
 }
 
+const adminEditButton = (action, label = 'Edit') =>
+    `<button type="button" class="btn btn-sm btn-outline-primary" onclick="${action}"><i class="bi bi-pencil me-1"></i>${label}</button>`;
+const adminAddButton = (action, label) =>
+    `<button type="button" class="btn btn-info btn-sm text-white" onclick="${action}"><i class="bi bi-plus-lg me-1"></i>${label}</button>`;
+
 const A = {
     dashboard: () => {
         const pending = pendingPaymentOrders();
@@ -332,11 +337,11 @@ const A = {
       ${purchaseRankingsMarkup()}`;
     },
     produk: () =>
-        `<div class="d-flex justify-content-between"><h4>Produk</h4><button class="btn btn-info btn-sm text-white" onclick="prodForm()">+ Tambah Produk</button></div>${tbl(
+        `<div class="d-flex justify-content-between"><h4>Produk</h4>${adminAddButton('prodForm()', 'Tambah Produk')}</div>${tbl(
             ['No.', 'Foto', 'Kode Produk', 'Nama Produk', 'Deskripsi', 'Harga', 'Status', 'Aksi'],
             products.map(
                 (p, i) =>
-                    `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td><span class="badge ${p.active ? 'bg-success' : 'bg-secondary'}">${p.active ? 'Ready' : 'Tidak ready'}</span></td><td><button class="btn btn-sm ${p.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="setProductAvailability(${p.id}, ${!p.active})">${p.active ? 'Sembunyikan' : 'Tampilkan'}</button> <button class="btn btn-sm btn-warning text-white" onclick="prodForm(${p.id})"><i class="bi bi-pencil-fill"></i></button></td></tr>`,
+                    `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td><span class="badge ${p.active ? 'bg-success' : 'bg-secondary'}">${p.active ? 'Ready' : 'Tidak ready'}</span></td><td><button class="btn btn-sm ${p.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="setProductAvailability(${p.id}, ${!p.active})">${p.active ? 'Sembunyikan' : 'Tampilkan'}</button> ${adminEditButton(`prodForm(${p.id})`)}</td></tr>`,
             ),
         '',
         true,
@@ -365,7 +370,7 @@ const A = {
     },
     batch: () => {
         const today = new Date().toLocaleDateString('sv-SE');
-        return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h4 class="mb-0">Batch PO</h4><button class="btn btn-info btn-sm text-white" onclick="batchForm()">+ Buat &amp; Buka Batch PO</button></div>
+        return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><h4 class="mb-0">Batch PO</h4>${adminAddButton('batchForm()', 'Buat &amp; Buka Batch PO')}</div>
       <p class="text-muted mt-2">Pelanggan dapat checkout hanya selama tanggal batch yang berstatus dibuka. Pemasukan dan pengeluaran dihitung dari catatan yang terhubung langsung ke batch.</p>
       ${batches.length ? tbl(
           ['No.', 'Nama Batch', 'Tanggal Buka', 'Tanggal Tutup', 'Pemasukan', 'Pengeluaran', 'Status', 'Aksi'],
@@ -423,17 +428,22 @@ const A = {
                 expense.type === 'Bahan Baku' ? 'text-bg-primary' : 'text-bg-secondary';
             const actions = expense.isBatchPurchase
                 ? '<span class="badge text-bg-light">Dari belanja rekap</span>'
-                : acts(`outForm(${expense.id})`, `del('outs',${expense.id})`);
+                : acts(`outForm(${expense.id})`);
             return `<tr><td>${index + 1}</td><td>${batchHtml(expense.tanggal)}</td>
                 <td><span class="badge ${typeBadge}">${batchHtml(expense.type)}</span></td>
                 <td>${batchHtml(expense.keterangan || '-')}</td>
                 <td>${expense.quantity === null ? '-' : `${formatReportQuantity(expense.quantity)} ${batchHtml(expense.unit || '')}`}</td>
                 <td>${rp(expense.jumlah)}</td><td>${actions}</td></tr>`;
         });
+        const closedBatches = batches.filter(batch => ['ditutup', 'diproduksi', 'selesai'].includes(batch.status));
+        const closedBatchRows = closedBatches.map((batch, index) =>
+            `<tr><td>${index + 1}</td><td>${batchHtml(batch.nama)}</td><td><a class="btn btn-sm btn-maroon" href="#/admin/bahan/${batch.id}">Lihat rekap kebutuhan</a></td></tr>`,
+        );
         return `<h4>Laporan Pemasukan dan Pengeluaran</h4><p class="text-muted">Pemasukan dihitung dari pesanan lunas. Total keuntungan merupakan pemasukan dikurangi pengeluaran.</p>
       <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows, '', true)}</section>
-      <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih jenis pengeluaran; pembelian bahan dari rekap akan tercatat otomatis setelah dikonfirmasi.</p></div><button class="btn btn-info btn-sm text-white" onclick="outForm()"><i class="bi bi-plus-lg"></i> Tambah pengeluaran</button></div>
-      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>`;
+      <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih jenis pengeluaran; pembelian bahan dari rekap akan tercatat otomatis setelah dikonfirmasi.</p></div>${adminAddButton('outForm()', 'Tambah pengeluaran')}</div>
+      ${expenseRows.length ? tbl(['No.', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>
+      <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
     },
 };
 
@@ -450,10 +460,10 @@ function reportDetail(bulan) {
       <button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button>
     </div>
     ${tbl(
-        ['No.', 'Tanggal pesanan', 'Pelanggan', 'Item Dibeli', 'Pembayaran', 'Total'],
+        ['No.', 'Tanggal pesanan', 'Batch', 'Pelanggan', 'Item Dibeli', 'Pembayaran', 'Total'],
         daftar.map(
             (order, index) =>
-                `<tr><td>${index + 1}</td><td>${formatDateTime(order.tgl)}</td><td>${batchHtml(order.nama)}</td><td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${batchHtml(order.payment_status)}</td><td>${order.payment_status === 'Lunas' ? rp(order.total) : '<span class="text-muted">Belum masuk pemasukan</span>'}</td></tr>`,
+                `<tr><td>${index + 1}</td><td>${formatDateTime(order.tgl)}</td><td>${batchHtml(order.batch_name || (order.batch_id ? `Batch ${order.batch_id}` : '-'))}</td><td>${batchHtml(order.nama)}</td><td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${batchHtml(order.payment_status)}</td><td>${order.payment_status === 'Lunas' ? rp(order.total) : '<span class="text-muted">Belum masuk pemasukan</span>'}</td></tr>`,
         ),
         '',
         true,
@@ -466,8 +476,7 @@ function reportDetail(bulan) {
     <a href="#/admin/laporan" class="btn btn-outline-secondary btn-sm mt-2"><i class="bi bi-arrow-left me-1"></i>Kembali ke Laporan</a>`;
 }
 
-const acts = (e, d) =>
-    `<button class="btn btn-sm btn-warning text-white" onclick="${e}"><i class="bi bi-pencil-fill"></i></button> <button class="btn btn-sm btn-danger" onclick="${d}"><i class="bi bi-trash-fill"></i></button>`;
+const acts = editAction => adminEditButton(editAction);
 const pager = (n, paginated = false, pageSize = 10, pageUnit = 'Data') =>
     `<div class="d-flex justify-content-between small my-2" ${paginated ? 'data-table-pager' : ''}><span class="pager-count" data-total="${n}">Menampilkan ${n ? 1 : 0} sampai ${n} dari ${n} ${pageUnit}</span><div class="pg">${paginated ? `<button type="button" onclick="changeTablePage(this,-1)" aria-label="Halaman sebelumnya" disabled>Sebelumnya</button><b class="pager-page" aria-live="polite">1 / ${Math.max(1, Math.ceil(n / pageSize))}</b><button type="button" onclick="changeTablePage(this,1)" aria-label="Halaman selanjutnya" ${n > pageSize ? '' : 'disabled'}>Selanjutnya</button>` : '<span>Sebelumnya</span><b>1</b><span>Selanjutnya</span>'}</div></div>`;
 const tbl = (
@@ -833,8 +842,8 @@ function recipesPage() {
             };
             const badge = recipe?.isDummy ? '<span class="badge text-bg-warning ms-2">Data dummy</span>' : '';
             const actions = recipe
-                ? `<button class="btn btn-sm btn-outline-primary" onclick="recipeForm(${product.id})">Edit resep</button>`
-                : `<button class="btn btn-sm btn-maroon" onclick="recipeForm(${product.id})">Tambah resep</button>`;
+                ? adminEditButton(`recipeForm(${product.id})`, 'Edit resep')
+                : adminAddButton(`recipeForm(${product.id})`, 'Tambah resep');
             return `<section class="recipe-card box3d p-3 mt-3" data-product-id="${product.id}" data-recipe-name="${batchHtml(product.nama.toLowerCase())}" ${product.id === defaultProduct?.id ? '' : 'hidden'}>
                 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
                     <h5 class="mb-0">${batchHtml(product.nama)}${badge}</h5><div class="d-flex gap-2">${actions}</div>
@@ -891,7 +900,7 @@ function batchIngredientNeedSummary(batchId) {
         });
     });
 
-    const materials = [...ingredientTotals.values()]
+    let materials = [...ingredientTotals.values()]
         .map(item => {
             const purchaseQuantity =
                 item.unit === 'pcs'
@@ -907,6 +916,27 @@ function batchIngredientNeedSummary(batchId) {
             };
         })
         .sort((left, right) => left.name.localeCompare(right.name, 'id'));
+    const inventoryRecap = batchMaterialRecap.filter(item => item.batchId === Number(batchId));
+    const inventoryProcessed =
+        Boolean(batches.find(item => item.id === Number(batchId))?.inventoryProcessedAt) ||
+        inventoryRecap.length > 0;
+    if (inventoryProcessed) {
+        materials = inventoryRecap
+            .map(item => {
+                const ingredient = ingredients.find(value => value.id === item.ingredientId);
+                return {
+                    ingredientId: item.ingredientId,
+                    name: ingredient?.name || 'Bahan baku tidak ditemukan',
+                    unit: item.unit,
+                    quantity: item.requiredQuantity,
+                    usedQuantity: item.stockUsed,
+                    purchaseQuantity: item.purchaseQuantity,
+                    cost: item.purchaseCost,
+                    unitCost: item.unitCost,
+                };
+            })
+            .sort((left, right) => left.name.localeCompare(right.name, 'id'));
+    }
     return {
         ordersByProduct,
         missingRecipes,
@@ -914,6 +944,7 @@ function batchIngredientNeedSummary(batchId) {
         totalCookies,
         totalCost: Math.round((materials.reduce((sum, item) => sum + item.cost, 0) + Number.EPSILON) * 100) / 100,
         usesDummy,
+        inventoryProcessed,
     };
 }
 
@@ -932,16 +963,11 @@ function ingredientsPage() {
       <td>${index + 1}</td><td>${batchHtml(ingredient.name)}</td>
       <td>${Number(ingredient.stockQuantity).toLocaleString('id-ID')} ${batchHtml(ingredient.unit)}</td>
       <td><span class="badge ${badge}">${status === 'tersedia' ? 'Tersedia' : 'Habis'}</span></td>
-      <td><button class="btn btn-sm btn-outline-primary" onclick="ingredientForm(${ingredient.id})">Edit</button></td></tr>`;
+      <td>${adminEditButton(`ingredientForm(${ingredient.id})`)}</td></tr>`;
     });
-    const closedBatches = batches.filter(batch => ['ditutup', 'diproduksi', 'selesai'].includes(batch.status));
-    const closedBatchRows = closedBatches.map((batch, index) => {
-        return `<tr><td>${index + 1}</td><td>${batchHtml(batch.nama)}</td><td><a class="btn btn-sm btn-maroon" href="#/admin/bahan/${batch.id}">Lihat rekap kebutuhan</a></td></tr>`;
-    });
-    return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><h4 class="mb-1">Bahan Baku</h4><p class="text-muted mb-0">Kelola bahan baku dan lihat rekap kebutuhan berdasarkan pesanan per batch PO.</p></div><button class="btn btn-maroon btn-sm" onclick="ingredientForm()"><i class="bi bi-plus-lg me-1"></i>Tambah bahan</button></div>
+    return `<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><h4 class="mb-1">Bahan Baku</h4><p class="text-muted mb-0">Kelola bahan baku dan lihat rekap kebutuhan berdasarkan pesanan per batch PO.</p></div>${adminAddButton('ingredientForm()', 'Tambah bahan')}</div>
     <div class="d-flex flex-wrap gap-2 mt-3"><select id="ingredientStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterIngredients()"><option value="">Semua ketersediaan</option><option value="tersedia">Tersedia</option><option value="habis">Habis</option></select></div>
-    <div id="ingredientTable">${rows.length ? tbl(['No.', 'Nama bahan', 'Stok', 'Status', 'Aksi'], rows, '', true) : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada data bahan baku.</div>'}</div>
-    <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
+    <div id="ingredientTable">${rows.length ? tbl(['No.', 'Nama bahan', 'Stok', 'Status', 'Aksi'], rows, '', true) : '<div class="box3d p-4 mt-3 text-center text-muted">Belum ada data bahan baku.</div>'}</div>`;
 }
 
 function batchIngredientReportDetail(batchId) {
@@ -954,9 +980,16 @@ function batchIngredientReportDetail(batchId) {
     const productRows = report.ordersByProduct.map(
         (item, index) => `<tr><td>${index + 1}</td><td>${batchHtml(item.nama)}</td><td>${formatReportQuantity(item.jumlah)} cookies</td></tr>`,
     );
-    const materialRows = report.materials.map(
-        (item, index) => `<tr><td>${index + 1}</td><td>${batchHtml(item.name)}</td><td>${formatReportQuantityTwoDecimals(item.quantity)} ${batchHtml(item.unit)}</td><td>${formatReportQuantityTwoDecimals(item.purchaseQuantity)} ${batchHtml(item.unit)}</td><td>${formatReportCurrency(item.cost)}</td></tr>`,
-    );
+    const purchaseMaterials = report.materials;
+    const materialRows = purchaseMaterials.map((item, index) => {
+        const stockUsed = report.inventoryProcessed
+            ? `${formatReportQuantityTwoDecimals(item.usedQuantity)} ${batchHtml(item.unit)}`
+            : '<span class="text-muted">Belum tercatat</span>';
+        const purchaseQuantity = report.inventoryProcessed
+            ? `${formatReportQuantityTwoDecimals(item.purchaseQuantity)} ${batchHtml(item.unit)}`
+            : `${formatReportQuantityTwoDecimals(item.purchaseQuantity)} ${batchHtml(item.unit)} <span class="text-muted">(kebutuhan awal)</span>`;
+        return `<tr><td>${index + 1}</td><td>${batchHtml(item.name)}</td><td>${stockUsed}</td><td>${purchaseQuantity}</td><td>${formatReportCurrency(item.cost)}</td></tr>`;
+    });
     const alerts = [
         report.usesDummy
             ? '<div class="alert alert-warning">Sebagian resep masih berupa data dummy; kebutuhan dan biaya pada laporan ini hanya perkiraan.</div>'
@@ -964,24 +997,33 @@ function batchIngredientReportDetail(batchId) {
         report.missingRecipes.length
             ? `<div class="alert alert-danger">Laporan belum lengkap. Produk berikut belum memiliki resep: ${report.missingRecipes.map(item => `${batchHtml(item.nama)} (${formatReportQuantity(item.jumlah)} cookies)`).join(', ')}.</div>`
             : '',
+        !report.inventoryProcessed && ['ditutup', 'diproduksi', 'selesai'].includes(batch.status)
+            ? '<div class="alert alert-warning">Pemakaian stok batch ini belum tersimpan. Data historis stok tidak dapat dipastikan dari saldo saat ini; kebutuhan pembelian yang ditampilkan masih kebutuhan awal.</div>'
+            : '',
         !report.ordersByProduct.length
             ? '<div class="alert alert-info">Belum ada pesanan lunas yang memenuhi perhitungan untuk batch ini.</div>'
             : '',
     ].join('');
-    const costLabel = report.missingRecipes.length ? 'Subtotal biaya dari resep yang tersedia' : 'Total biaya bahan';
+    const costLabel = report.inventoryProcessed
+        ? 'Total biaya sisa pembelian'
+        : report.missingRecipes.length
+          ? 'Subtotal biaya dari resep yang tersedia'
+          : 'Total biaya bahan';
     const purchaseDisabled =
         report.missingRecipes.length > 0 ||
         report.usesDummy ||
+        !report.inventoryProcessed ||
         report.materials.length === 0 ||
+        (report.inventoryProcessed && !report.materials.some(item => item.purchaseQuantity > 0)) ||
         !['ditutup', 'diproduksi', 'selesai'].includes(batch.status);
     const purchaseAction = batch.materialsPurchasedAt
         ? `<span class="badge text-bg-success">Belanja dicatat ${batchHtml(formatDateTime(batch.materialsPurchasedAt))}</span>`
-        : `<button class="btn btn-success btn-sm" onclick="purchaseBatchIngredients(${batch.id})" ${purchaseDisabled ? 'disabled title="Lengkapi semua resep asli dan pastikan ada pesanan terlebih dahulu."' : ''}><i class="bi bi-cart-check me-1"></i>Belanja sekarang</button>`;
+        : `<button class="btn btn-success btn-sm" onclick="purchaseBatchIngredients(${batch.id})" ${purchaseDisabled ? `disabled title="${report.inventoryProcessed ? 'Lengkapi resep asli dan pastikan ada kebutuhan belanja.' : 'Rekap stok otomatis hanya tersedia untuk batch yang ditutup setelah migrasi stok.'}"` : ''}><i class="bi bi-cart-check me-1"></i>Belanja sekarang</button>`;
     return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <div><h4 class="mb-1">Rekap Kebutuhan Bahan Baku</h4><p class="text-muted mb-0">Batch PO: ${batchHtml(batch.nama)} · ${batchHtml(batch.mulai || '-')} – ${batchHtml(batch.selesai || '-')}</p></div>
       <div class="d-flex gap-2">${purchaseAction}<button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button></div>
     </div>
-    <p class="text-muted small">Kebutuhan = jumlah pesanan × (jumlah bahan per batch ÷ hasil cookies per batch). Kebutuhan pcs dibulatkan ke atas untuk jumlah belanja; biaya tambahan dihitung berdasarkan harga rata-rata per pcs. Biaya diakumulasikan per bahan.</p>
+    <p class="text-muted small">${report.inventoryProcessed ? 'Stok yang tersedia saat batch ditutup digunakan terlebih dahulu. Tabel menampilkan jumlah stok yang digunakan dan sisa bahan yang perlu dibeli.' : 'Kebutuhan dihitung dari jumlah pesanan × (jumlah bahan per batch ÷ hasil cookies per batch).'}</p>
     ${alerts}
     <div class="row g-3 mb-3">
       <div class="col-md-6"><div class="box3d p-3 h-100"><div class="small text-muted">Jumlah cookies dipesan</div><strong>${formatReportQuantity(report.totalCookies)}</strong></div></div>
@@ -989,8 +1031,8 @@ function batchIngredientReportDetail(batchId) {
     </div>
     <h5>Rekap pesanan per produk</h5>
     ${productRows.length ? tbl(['No.', 'Produk', 'Jumlah pesanan'], productRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada pesanan untuk direkap.</div>'}
-    <h5 class="mt-4">Akumulasi kebutuhan bahan</h5>
-    ${materialRows.length ? tbl(['No.', 'Nama bahan baku', 'Kebutuhan teoritis', 'Jumlah belanja', 'Akumulasi harga'], materialRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada kebutuhan bahan yang dapat dihitung.</div>'}
+    <h5 class="mt-4">${report.inventoryProcessed ? 'Rekap pemakaian stok dan kebutuhan pembelian' : 'Akumulasi kebutuhan bahan'}</h5>
+    ${materialRows.length ? tbl(['No.', 'Nama bahan baku', 'Stok digunakan', report.inventoryProcessed ? 'Sisa perlu dibeli' : 'Jumlah kebutuhan', 'Biaya pembelian'], materialRows, '', true) : `<div class="box3d p-3 text-muted">${report.inventoryProcessed ? report.ordersByProduct.length ? 'Stok mencukupi seluruh kebutuhan bahan.' : 'Tidak ada kebutuhan bahan untuk batch ini.' : 'Belum ada kebutuhan bahan yang dapat dihitung.'}</div>`}
     ${backLink}`;
 }
 
