@@ -30,23 +30,77 @@ const val = id => $('#' + id).value;
 
 // Keranjang menyimpan pilihan lokal; checkout mengirim item dan bukti bayar ke API.
 function add(id, buy, quantity = 1) {
-    const c = cart.find(x => x.id == id);
-    c ? (c.qty += quantity) : cart.push({ id, qty: quantity, pick: true });
+    const productId = Number(id);
+    const product = prod(productId);
+    const itemQuantity = Math.max(0, Math.floor(Number(quantity) || 0));
+    if (!product || itemQuantity === 0) return;
+    const c = cart.find(x => Number(x.id) === productId);
+    if (c) {
+        c.qty = Math.max(0, Math.floor(Number(c.qty) || 0)) + itemQuantity;
+        c.nama = product.nama;
+        c.harga = product.harga;
+    } else {
+        cart.push({
+            id: product.id,
+            nama: product.nama,
+            harga: product.harga,
+            qty: itemQuantity,
+            pick: true,
+        });
+    }
+    clearMenuProductDraft(productId);
     save('cart', cart);
+    updateCustomerCartBadge();
     flash('Ditambahkan ke keranjang');
     if (buy) location.hash = '#/keranjang';
 }
 
 function qty(id, d) {
-    const c = cart.find(x => x.id == id);
-    c.qty += d;
-    if (c.qty < 1) cart = cart.filter(x => x.id != id);
+    const productId = Number(id);
+    const c = cart.find(x => Number(x.id) === productId);
+    if (!c) return;
+    const nextQuantity = Math.max(0, Math.floor(Number(c.qty) || 0) + Math.trunc(Number(d) || 0));
+    if (nextQuantity === 0) cart = cart.filter(x => Number(x.id) !== productId);
+    else c.qty = nextQuantity;
+    clearMenuProductDraft(productId);
     save('cart', cart);
+    updateCustomerCartBadge();
+    render();
+}
+
+function setCartQuantity(id, value) {
+    const rawQuantity = String(value ?? '').trim();
+    const nextQuantity = Number(rawQuantity);
+    if (!rawQuantity || !Number.isSafeInteger(nextQuantity) || nextQuantity < 0) {
+        flash('Jumlah harus berupa angka bulat dan tidak boleh kosong atau negatif.');
+        render();
+        return;
+    }
+    if (nextQuantity === 0) return removeCartItem(id);
+    const productId = Number(id);
+    const item = cart.find(entry => Number(entry.id) === productId);
+    if (!item) return;
+    item.qty = nextQuantity;
+    clearMenuProductDraft(productId);
+    save('cart', cart);
+    updateCustomerCartBadge();
+    render();
+}
+
+function removeCartItem(id) {
+    const productId = Number(id);
+    if (!cart.some(item => Number(item.id) === productId)) return;
+    cart = cart.filter(item => Number(item.id) !== productId);
+    clearMenuProductDraft(productId);
+    save('cart', cart);
+    updateCustomerCartBadge();
     render();
 }
 
 function pick(id, v) {
-    cart.find(x => x.id == id).pick = v;
+    const item = cart.find(x => Number(x.id) === Number(id));
+    if (!item) return;
+    item.pick = Boolean(v);
     save('cart', cart);
     render();
 }
@@ -84,8 +138,10 @@ async function order() {
     form.set('proof', proofInput.files[0]);
     try {
         const result = await api('order-create', { method: 'POST', body: form });
+        items.forEach(item => clearMenuProductDraft(item.id));
         cart = cart.filter(item => !item.pick);
         save('cart', cart);
+        updateCustomerCartBadge();
         deliveryArea = '';
         deliveryAddress = '';
         bukti = false;
