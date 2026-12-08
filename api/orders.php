@@ -537,7 +537,7 @@ function order_create(array $user): never
 }
 
 // Memproses verifikasi pembayaran, perubahan status pesanan, atau penyelesaian
-// refund oleh admin setelah dana benar-benar dikembalikan secara manual.
+// pembatalan oleh admin dengan refund maupun tanpa refund.
 function update_order(string $action, array $user): never
 {
     csrf_check();
@@ -601,21 +601,30 @@ function update_order(string $action, array $user): never
                 );
             }
         } elseif ($action === 'refund') {
-            if (
-                $order['status'] !== 'Dibatalkan' ||
-                $order['payment_status'] !== 'Lunas' ||
-                $order['refund_status'] !== 'Menunggu'
-            ) {
-                throw new ApiException(
-                    'Refund hanya dapat diselesaikan untuk pesanan lunas yang dibatalkan dan menunggu refund.',
-                    409,
-                );
+            $resolution = $data['resolution'] ?? 'refunded';
+            if (!is_string($resolution) || !in_array($resolution, ['refunded', 'no_refund'], true)) {
+                throw new ApiException('Pilih penyelesaian refund yang valid.', 422);
             }
+            $refundIsPending =
+                $order['status'] === 'Dibatalkan' &&
+                $order['payment_status'] === 'Lunas' &&
+                $order['refund_status'] === 'Menunggu';
+            $noRefundNeeded =
+                $order['status'] === 'Dibatalkan' &&
+                $order['payment_status'] !== 'Lunas' &&
+                $order['refund_status'] === 'Tidak Ada';
+            if (
+                ($resolution === 'refunded' && !$refundIsPending) ||
+                ($resolution === 'no_refund' && !$refundIsPending && !$noRefundNeeded)
+            ) {
+                throw new ApiException('Penyelesaian hanya dapat dipilih untuk pesanan batal yang belum diselesaikan.', 409);
+            }
+            $refundStatus = $resolution === 'refunded' ? 'Selesai' : 'Tidak Perlu Refund';
             $pdo->prepare(
-                "UPDATE pesanan SET status_refund = 'Selesai', refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
-         WHERE id_pesanan = ?",
-            )->execute([$user['id'], $id]);
-            if ((float) $order['total'] > 0) {
+                'UPDATE pesanan SET status_refund = ?, refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
+         WHERE id_pesanan = ?',
+            )->execute([$refundStatus, $user['id'], $id]);
+            if ($resolution === 'refunded' && (float) $order['total'] > 0) {
                 $pdo->prepare(
                     "INSERT INTO pengeluaran
                         (id_pesanan, jenis_pengeluaran, keterangan, total_pengeluaran, tanggal_pengeluaran)
@@ -627,9 +636,11 @@ function update_order(string $action, array $user): never
                 $pdo,
                 (int) $order['customer_id'],
                 $id,
-                'refund_completed',
-                'Refund telah diproses',
-                'Refund pesanan #' . $id . ' telah dikonfirmasi selesai oleh admin.',
+                $resolution === 'refunded' ? 'refund_completed' : 'cancellation_completed_no_refund',
+                $resolution === 'refunded' ? 'Refund telah diproses' : 'Pembatalan selesai tanpa refund',
+                $resolution === 'refunded'
+                    ? 'Refund pesanan #' . $id . ' telah dikonfirmasi selesai oleh admin.'
+                    : 'Pembatalan pesanan #' . $id . ' selesai tanpa pengembalian dana.',
             );
         } else {
             if ($order['payment_status'] !== 'Lunas') {

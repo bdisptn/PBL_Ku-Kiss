@@ -1099,6 +1099,16 @@ body.admin-menu-open {
     font-weight: 600;
 }
 
+.admin-card .admin-orders-table .refund-resolution-cell {
+    min-width: 190px;
+}
+
+.admin-card .refund-resolution-actions {
+    display: grid;
+    gap: 6px;
+    min-width: 170px;
+}
+
 .admin-card .order-status-actions {
     display: flex;
     flex-direction: column;
@@ -1892,13 +1902,14 @@ body.admin-menu-open {
 }
 
 /* Saat laporan dicetak, sembunyikan tombol navigasi dan aksi. */
-@page financial-report-landscape {
-    size: landscape;
+@page admin-report-landscape {
+    size: A4 landscape;
+    margin: 10mm;
 }
 
 @media print {
-    .financial-report-detail {
-        page: financial-report-landscape;
+    .report-landscape {
+        page: admin-report-landscape;
     }
 
     body {

@@ -383,7 +383,9 @@ const A = {
               const action =
                   batch.status === 'dibuka'
                       ? `<button class="btn btn-sm btn-danger" onclick="closeBatch(${batch.id})">Tutup Batch</button>`
-                      : '-';
+                      : ['ditutup', 'diproduksi'].includes(batch.status)
+                          ? `<button class="btn btn-sm btn-success" onclick="finishBatch(${batch.id})">Selesai</button>`
+                          : '-';
               const details =
                   `<button type="button" class="btn btn-sm btn-outline-primary" onclick="showBatchDetails(${batch.id})" aria-label="Lihat detail pesanan ${batchHtml(batch.nama)}" title="Lihat detail pesanan"><i class="bi bi-eye"></i></button>`;
               return `<tr><td>${i + 1}</td><td>${batchHtml(batch.nama)}</td><td>${batchHtml(batch.mulai)}</td><td>${batchHtml(batch.selesai)}</td><td>${batchHtml(status)}</td><td>${action}</td><td>${details}</td></tr>`;
@@ -416,6 +418,7 @@ const A = {
         `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h4 class="mb-1">Daftar Pesanan</h4><p class="text-muted mb-0">Verifikasi pembayaran, pantau status, dan dokumentasikan pesanan.</p></div><select id="orderStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterAdminOrders()"><option value="">Semua pembayaran</option><option value="Menunggu Verifikasi">Menunggu verifikasi</option><option value="Lunas">Lunas</option><option value="Ditolak">Ditolak</option><option value="Dibatalkan">Dibatalkan</option></select></div>${sales()}`,
     laporan: () => {
         const months = reportMonths();
+        const hasOpenExpenseBatch = batches.some(batch => batch.status === 'dibuka');
         const monthRows = months.map((month, index) => {
             const income = incomeForMonth(month);
             const expenses = expensesForMonth(month);
@@ -434,6 +437,8 @@ const A = {
                 ? '<span class="badge text-bg-light">Dari belanja rekap</span>'
                 : expense.type === 'Refund' || expense.orderId
                   ? '<span class="badge text-bg-light">Otomatis · Refund</span>'
+                  : batch?.status === 'selesai'
+                    ? '<span class="badge text-bg-light">Batch selesai</span>'
                   : acts(`outForm(${expense.id})`);
             return `<tr><td>${index + 1}</td><td>${batchHtml(batchName)}</td><td>${batchHtml(expense.tanggal)}</td>
                 <td><span class="badge ${typeBadge}">${batchHtml(expense.type)}</span></td>
@@ -447,7 +452,7 @@ const A = {
         );
         return `<h4>Laporan Pemasukan dan Pengeluaran</h4><p class="text-muted">Pemasukan dihitung dari pesanan lunas. Total keuntungan merupakan pemasukan dikurangi pengeluaran.</p>
       <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows, '', true)}</section>
-      <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih jenis pengeluaran; pembelian bahan dari rekap akan tercatat otomatis setelah dikonfirmasi.</p></div>${adminAddButton('outForm()', 'Tambah pengeluaran')}</div>
+      <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih batch PO yang berstatus dibuka untuk mencatat pengeluaran baru.</p>${hasOpenExpenseBatch ? '' : '<p class="text-danger small mb-0">Pengeluaran baru hanya dapat ditambahkan saat ada batch PO berstatus dibuka.</p>'}</div>${hasOpenExpenseBatch ? adminAddButton('outForm()', 'Tambah pengeluaran') : '<button type="button" class="btn btn-info btn-sm text-white" disabled title="Tidak ada batch PO berstatus dibuka"><i class="bi bi-plus-lg me-1"></i>Tambah pengeluaran</button>'}</div>
       ${expenseRows.length ? tbl(['No.', 'Batch', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>
       <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
     },
@@ -549,7 +554,7 @@ function reportDetail(bulan) {
               })
               .join('')
         : '<div class="box3d p-3 text-muted">Belum ada pengeluaran pada bulan ini.</div>';
-    return `<div class="financial-report-detail">
+    return `<div class="report-landscape">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <div><h4>Laporan Pemasukan ${namaBulan} ${periode.slice(0, 4)}</h4><p class="text-muted mb-0">Pesanan lunas: ${lunas.length} · Refund selesai: ${lunas.filter(order => order.refund_status === 'Selesai').length} · Belum lunas: ${daftar.filter(order => order.payment_status !== 'Lunas').length}</p></div>
       <button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button>
@@ -606,7 +611,6 @@ const normalizedOrderStatus = order => {
 const sales = ({ limit } = {}) => {
     const list = limit ? orders.slice(0, limit) : orders;
     const rows = list.map((order, index) => {
-        const reason = order.payment_reason || '';
         const proof = order.bukti
             ? `<button class="btn btn-sm btn-light border" onclick="showProof(${order.id})">Pembayaran</button>`
             : '<span class="text-muted">-</span>';
@@ -626,13 +630,17 @@ const sales = ({ limit } = {}) => {
             ? '<span class="badge text-bg-danger">Dibatalkan</span>'
             : order.payment_status === 'Menunggu Verifikasi'
               ? `<button class="btn btn-sm btn-success" onclick="orderPayment(${order.id},'approve')">Terima</button> <button class="btn btn-sm btn-danger" onclick="orderPayment(${order.id},'reject')">Tolak</button>`
-              : `<span class="badge ${order.payment_status === 'Lunas' ? 'text-bg-success' : order.payment_status === 'Ditolak' ? 'text-bg-danger' : 'text-bg-warning'}">${batchHtml(order.payment_status)}</span>${reason ? `<button type="button" class="order-reason-link order-payment-reason-link" onclick="showPaymentReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembayaran</span></button>` : ''}`;
+              : `<span class="badge ${order.payment_status === 'Lunas' ? 'text-bg-success' : order.payment_status === 'Ditolak' ? 'text-bg-danger' : 'text-bg-warning'}">${batchHtml(order.payment_status)}</span>${order.payment_status === 'Ditolak' ? `<button type="button" class="order-reason-link order-payment-reason-link" onclick="showPaymentReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembayaran</span></button>` : ''}`;
+        const canResolveCancellation =
+            order.status === 'Dibatalkan' && ['Menunggu', 'Tidak Ada'].includes(order.refund_status);
         const refund =
-            order.refund_status === 'Menunggu'
-                ? `<span class="badge text-bg-warning">Menunggu refund</span><button type="button" class="btn btn-sm btn-outline-success d-block mt-1" onclick="completeOrderRefund(${order.id})">Tandai selesai</button>`
+            canResolveCancellation
+                ? `<div class="refund-resolution-actions"><button type="button" class="btn btn-sm btn-outline-success" onclick="completeOrderRefund(${order.id},'refunded')" ${order.payment_status !== 'Lunas' ? 'disabled title="Pesanan belum dibayar, tidak ada dana yang dapat direfund."' : ''}>Selesai</button><button type="button" class="btn btn-sm btn-outline-secondary" onclick="completeOrderRefund(${order.id},'no_refund')">Selesai tanpa refund</button></div>`
                 : order.refund_status === 'Selesai'
                   ? '<span class="badge text-bg-success">Refund selesai</span>'
-                  : '<span class="text-muted">-</span>';
+                  : order.refund_status === 'Tidak Perlu Refund'
+                    ? '<span class="badge text-bg-secondary">Selesai tanpa refund</span>'
+                    : '<span class="text-muted">-</span>';
         const steps = orderStatusSteps(order);
         const status =
             order.payment_status === 'Lunas' && !['Selesai', 'Dibatalkan'].includes(order.status)
@@ -661,7 +669,7 @@ const sales = ({ limit } = {}) => {
         const paymentFilter = customerCancelled ? 'Dibatalkan' : order.payment_status;
         return `<tr data-payment-status="${batchHtml(paymentFilter)}"><td>${index + 1}</td><td><strong>#${order.id}</strong><br>${batchHtml(order.nama)}<small class="d-block text-muted">${batchHtml(order.telepon || '-')}</small></td>
       <td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${rp(order.total)}</td><td>${fulfillment}</td><td class="order-address-cell">${batchHtml(String(address).replace(/^Wilayah:\s*/i, ''))}</td><td>${formatDateTime(order.tgl)}</td>
-      <td>${payment}</td><td>${refund}</td><td>${proof}</td><td>${status}${order.cancellation_reason ? `<button type="button" class="order-reason-link" onclick="showCancellationReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembatalan</span></button>` : ''}</td><td>${stageEvidence('before')}<div class="mt-1">${uploadEvidenceControl('before')}</div></td>
+      <td>${payment}</td><td class="refund-resolution-cell">${refund}</td><td>${proof}</td><td>${status}${order.cancellation_reason ? `<button type="button" class="order-reason-link" onclick="showCancellationReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembatalan</span></button>` : ''}</td><td>${stageEvidence('before')}<div class="mt-1">${uploadEvidenceControl('before')}</div></td>
       <td>${order.fulfillment === 'pickup' ? '<span class="text-muted">Tidak berlaku untuk Pick Up</span>' : `${stageEvidence('after')}<div class="mt-1">${uploadEvidenceControl('after')}</div>`}</td></tr>`;
     });
     return rows.length
@@ -1105,11 +1113,13 @@ function batchIngredientReportDetail(
         !report.hasInventorySnapshot ||
         report.materials.length === 0 ||
         (report.hasInventorySnapshot && !report.materials.some(item => item.purchaseQuantity > 0)) ||
-        !['ditutup', 'diproduksi', 'selesai'].includes(batch.status);
+        batch.status !== 'dibuka';
     const purchaseAction = batch.materialsPurchasedAt
         ? `<span class="badge text-bg-success">Belanja dicatat ${batchHtml(formatDateTime(batch.materialsPurchasedAt))}</span>`
-        : `<button class="btn btn-success btn-sm" onclick="purchaseBatchIngredients(${batch.id})" ${purchaseDisabled ? `disabled title="${report.hasInventorySnapshot ? 'Lengkapi resep asli dan pastikan ada kebutuhan belanja.' : 'Rekap stok per bahan belum tersedia untuk batch ini.'}"` : ''}><i class="bi bi-cart-check me-1"></i>Belanja sekarang</button>`;
-    return `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        : batch.status === 'dibuka'
+          ? `<button class="btn btn-success btn-sm" onclick="purchaseBatchIngredients(${batch.id})" ${purchaseDisabled ? `disabled title="${report.hasInventorySnapshot ? 'Lengkapi resep asli dan pastikan ada kebutuhan belanja.' : 'Rekap stok per bahan belum tersedia untuk batch ini.'}"` : ''}><i class="bi bi-cart-check me-1"></i>Belanja sekarang</button>`
+          : `<span class="badge text-bg-secondary">${batch.status === 'selesai' ? 'Batch selesai' : 'Belanja tidak tersedia setelah batch ditutup'}</span>`;
+    return `<div class="report-landscape"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <div><h4 class="mb-1">Rekap Kebutuhan Bahan Baku</h4><p class="text-muted mb-0">Batch PO: ${batchHtml(batch.nama)} · ${batchHtml(batch.mulai || '-')} – ${batchHtml(batch.selesai || '-')}</p></div>
       <div class="d-flex gap-2">${purchaseAction}<button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button></div>
     </div>
@@ -1123,7 +1133,7 @@ function batchIngredientReportDetail(
     ${productRows.length ? tbl(['No.', 'Produk', 'Jumlah pesanan'], productRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada pesanan untuk direkap.</div>'}
     <h5 class="mt-4">${report.hasInventorySnapshot ? 'Rekap pemakaian stok dan kebutuhan pembelian' : 'Akumulasi kebutuhan bahan'}</h5>
     ${materialRows.length ? tbl(['No.', 'Nama bahan baku', 'Stok digunakan', report.hasInventorySnapshot ? 'Sisa perlu dibeli' : 'Jumlah kebutuhan', 'Biaya pembelian'], materialRows, '', true) : `<div class="box3d p-3 text-muted">${report.hasInventorySnapshot ? report.ordersByProduct.length ? 'Stok mencukupi seluruh kebutuhan bahan.' : 'Tidak ada kebutuhan bahan untuk batch ini.' : 'Belum ada kebutuhan bahan yang dapat dihitung.'}</div>`}
-    ${backLink}`;
+    ${backLink}</div>`;
 }
 
 // ============================================================
