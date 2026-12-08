@@ -498,8 +498,8 @@ function purchase_batch_ingredients(): never
         if (!$batch) {
             throw new ApiException('Batch PO tidak ditemukan.', 404);
         }
-        if ($batch['status'] !== 'dibuka') {
-            throw new ApiException('Belanja bahan baru hanya dapat dicatat selama batch PO berstatus dibuka.', 409);
+        if (!in_array($batch['status'], ['dibuka', 'ditutup', 'diproduksi'], true)) {
+            throw new ApiException('Belanja bahan hanya dapat dicatat selama batch PO belum selesai.', 409);
         }
         if ($batch['purchased_at'] !== null) {
             throw new ApiException('Belanja bahan untuk batch ini sudah pernah dicatat.', 409);
