@@ -625,12 +625,14 @@ const P = {
       ${pesanan.status === 'Dibatalkan' ? `<div class="alert alert-danger">Pesanan dibatalkan. Periksa status pembayaran untuk informasi lebih lanjut.${pesanan.cancellation_reason ? `<br><strong>Alasan:</strong> ${escapeHTML(pesanan.cancellation_reason)}` : ''}</div>` : ''}
       ${
           pesanan.refund_status && pesanan.refund_status !== 'Tidak Ada'
-              ? `<div class="alert ${pesanan.refund_status === 'Selesai' ? 'alert-success' : 'alert-info'}">
-          <strong><i class="bi bi-arrow-counterclockwise me-1"></i>${pesanan.refund_status === 'Selesai' ? 'Refund selesai' : 'Refund menunggu diproses'}</strong>
+              ? `<div class="alert ${pesanan.refund_status === 'Selesai' ? 'alert-success' : pesanan.refund_status === 'Tidak Perlu Refund' ? 'alert-secondary' : 'alert-info'}">
+          <strong><i class="bi bi-arrow-counterclockwise me-1"></i>${pesanan.refund_status === 'Selesai' ? 'Refund selesai' : pesanan.refund_status === 'Tidak Perlu Refund' ? 'Pembatalan selesai tanpa refund' : 'Refund menunggu diproses'}</strong>
           <div>${
               pesanan.refund_status === 'Selesai'
                   ? `Admin telah mengonfirmasi pengembalian dana sebesar ${rp(pesanan.total)}${pesanan.refund_completed_at ? ` pada ${formatDateTime(pesanan.refund_completed_at)}` : ''}.`
-                  : `Permintaan refund sebesar ${rp(pesanan.total)} sudah tercatat dan akan diproses admin secara manual.`
+                  : pesanan.refund_status === 'Tidak Perlu Refund'
+                    ? `Admin telah menyelesaikan pembatalan tanpa pengembalian dana${pesanan.refund_completed_at ? ` pada ${formatDateTime(pesanan.refund_completed_at)}` : ''}.`
+                    : `Permintaan refund sebesar ${rp(pesanan.total)} sudah tercatat dan akan diproses admin secara manual.`
           }</div>
         </div>`
               : ''
@@ -780,7 +782,7 @@ const P = {
       </div>
       <div class="my-3">${order.items.map(item => `<div class="d-flex justify-content-between gap-2"><span>${item.nama} × ${item.qty}</span><span>${rp(item.harga * item.qty)}</span></div>`).join('')}</div>
       <div class="d-flex justify-content-between align-items-center border-top pt-3 gap-2 flex-wrap">
-        <div><strong>Total ${rp(order.total)}</strong>${order.refund_status && order.refund_status !== 'Tidak Ada' ? `<span class="badge ${order.refund_status === 'Selesai' ? 'text-bg-success' : 'text-bg-info'} ms-2">${order.refund_status === 'Selesai' ? 'Refund selesai' : 'Refund menunggu'}</span>` : ''}</div><a href="#/pesanan/${order.id}" class="btn btn-maroon btn-sm">Lihat Detail Pesanan</a>
+        <div><strong>Total ${rp(order.total)}</strong>${order.refund_status && order.refund_status !== 'Tidak Ada' ? `<span class="badge ${order.refund_status === 'Selesai' ? 'text-bg-success' : order.refund_status === 'Tidak Perlu Refund' ? 'text-bg-secondary' : 'text-bg-info'} ms-2">${order.refund_status === 'Selesai' ? 'Refund selesai' : order.refund_status === 'Tidak Perlu Refund' ? 'Selesai tanpa refund' : 'Refund menunggu'}</span>` : ''}</div><a href="#/pesanan/${order.id}" class="btn btn-maroon btn-sm">Lihat Detail Pesanan</a>
       </div>
     </article>`,
                   )

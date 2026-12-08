@@ -248,6 +248,7 @@ try {
                 'expense-save',
                 'batch-create',
                 'batch-close',
+                'batch-finish',
                 'batch-ingredients-purchase',
                 'category-delete',
                 'expense-delete',
@@ -274,6 +275,9 @@ try {
     }
     if ($action === 'batch-close' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         close_batch();
+    }
+    if ($action === 'batch-finish' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        finish_batch();
     }
     if ($action === 'batch-ingredients-purchase' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         purchase_batch_ingredients();

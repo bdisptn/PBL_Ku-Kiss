@@ -224,6 +224,58 @@ function close_batch(): never
     ]);
 }
 
+// Menandai batch selesai setelah seluruh pesanan sudah ditangani.
+function finish_batch(): never
+{
+    csrf_check();
+    $id = positive_int(request_data()['id'] ?? null, 'ID batch');
+    if ($id < 1) {
+        throw new ApiException('ID batch tidak valid.', 422);
+    }
+
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT status_batch AS status FROM batch_po WHERE id_batch = ? FOR UPDATE',
+        );
+        $stmt->execute([$id]);
+        $batch = $stmt->fetch();
+        if (!$batch) {
+            throw new ApiException('Batch PO tidak ditemukan.', 404);
+        }
+        if ($batch['status'] === 'dibuka') {
+            throw new ApiException('Tutup batch PO terlebih dahulu sebelum menandainya selesai.', 409);
+        }
+        if ($batch['status'] === 'selesai') {
+            throw new ApiException('Batch PO ini sudah selesai.', 409);
+        }
+
+        $pendingOrders = $pdo->prepare(
+            "SELECT COUNT(*) FROM pesanan
+             WHERE id_batch = ? AND status_pesanan NOT IN ('Selesai', 'Dibatalkan')",
+        );
+        $pendingOrders->execute([$id]);
+        $pendingCount = (int) $pendingOrders->fetchColumn();
+        if ($pendingCount > 0) {
+            throw new ApiException(
+                'Batch belum dapat diselesaikan karena masih ada ' . $pendingCount . ' pesanan yang belum selesai.',
+                409,
+            );
+        }
+
+        $pdo->prepare("UPDATE batch_po SET status_batch = 'selesai' WHERE id_batch = ?")->execute([$id]);
+        $pdo->commit();
+    } catch (Throwable $error) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $error;
+    }
+
+    json_response(['message' => 'Batch PO berhasil ditandai selesai.']);
+}
+
 // Menghitung kebutuhan resep batch yang sudah lunas dan memiliki resep asli.
 function batch_material_requirements(PDO $pdo, int $batchId): array
 {
@@ -446,8 +498,8 @@ function purchase_batch_ingredients(): never
         if (!$batch) {
             throw new ApiException('Batch PO tidak ditemukan.', 404);
         }
-        if ($batch['status'] === 'dibuka') {
-            throw new ApiException('Belanja bahan hanya dapat dikonfirmasi untuk batch yang sudah ditutup.', 409);
+        if (!in_array($batch['status'], ['dibuka', 'ditutup', 'diproduksi'], true)) {
+            throw new ApiException('Belanja bahan hanya dapat dicatat selama batch PO belum selesai.', 409);
         }
         if ($batch['purchased_at'] !== null) {
             throw new ApiException('Belanja bahan untuk batch ini sudah pernah dicatat.', 409);
