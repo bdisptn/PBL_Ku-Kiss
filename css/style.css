@@ -1103,6 +1103,15 @@ body.admin-menu-open {
     min-width: 190px;
 }
 
+.admin-card .admin-orders-table .order-products-cell {
+    min-width: 220px;
+    text-align: left;
+}
+
+.admin-card .admin-orders-table .order-products-cell > div {
+    white-space: nowrap;
+}
+
 .admin-card .refund-resolution-actions {
     display: grid;
     gap: 6px;

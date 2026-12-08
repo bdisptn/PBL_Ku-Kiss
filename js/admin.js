@@ -76,22 +76,6 @@ function rankedCustomers(paidOrders) {
     );
 }
 
-function rankedProducts(paidOrders) {
-    const productsByName = new Map();
-    paidOrders.forEach(order => {
-        order.items.forEach(item => {
-            const name = String(item.nama || 'Produk').trim();
-            const key = name.toLocaleLowerCase();
-            const product = productsByName.get(key) || { name, quantity: 0 };
-            product.quantity += Number(item.qty) || 0;
-            productsByName.set(key, product);
-        });
-    });
-    return [...productsByName.values()].sort(
-        (a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name),
-    );
-}
-
 function filterPurchaseRankings() {
     const periodFilter = $('#purchaseRankingPeriod');
     if (!periodFilter) return;
@@ -118,17 +102,17 @@ function filterPurchaseRankings() {
                   </div>
                 </article>`,
         );
-    const products = rankedProducts(paidOrders);
+    const products = popularCookies;
     const productRows = products
         .map((product, index) => ({ ...product, rank: index + 1 }))
-        .filter(product => product.name.toLocaleLowerCase().includes(productSearch))
+        .filter(product => product.nama.toLocaleLowerCase().includes(productSearch))
         .slice(0, 3)
         .map(
             product =>
                 `<article class="purchase-ranking-item purchase-ranking-product">
                   <span class="purchase-ranking-position">${String(product.rank).padStart(2, '0')}</span>
-                  <div class="purchase-ranking-name"><strong>${batchHtml(product.name)}</strong></div>
-                  <div class="purchase-ranking-metrics"><div><small>Unit terjual</small><strong>${product.quantity}</strong></div></div>
+                  <div class="purchase-ranking-name"><strong>${batchHtml(product.nama)}</strong></div>
+                  <div class="purchase-ranking-metrics"><div><small>Unit terjual</small><strong>${product.soldQuantity}</strong></div></div>
                 </article>`,
         );
 
@@ -137,16 +121,17 @@ function filterPurchaseRankings() {
         : `<p class="purchase-ranking-empty">${customers.length ? 'Pelanggan tidak ditemukan.' : 'Belum ada pesanan lunas pada periode ini.'}</p>`;
     $('#purchaseProductResults').innerHTML = productRows.length
         ? productRows.join('')
-        : `<p class="purchase-ranking-empty">${products.length ? 'Produk tidak ditemukan.' : 'Belum ada produk terjual pada periode ini.'}</p>`;
+        : `<p class="purchase-ranking-empty">${products.length ? 'Produk tidak ditemukan.' : 'Belum ada penjualan pada batch PO yang sudah ditutup.'}</p>`;
 }
 
 function purchaseRankingsMarkup() {
     const currentYear = YM.slice(0, 4);
     const currentMonth = `${BULAN[Number(YM.slice(5, 7)) - 1]} ${currentYear}`;
+    const popularBatchName = popularCookies[0]?.batchName;
     return `<section class="purchase-rankings my-3">
       <div class="purchase-rankings-heading">
-        <div><span class="purchase-ranking-eyebrow">ANALISIS PENJUALAN</span><h5 class="mb-1">Pelanggan &amp; produk terlaris</h5><p>Data berdasarkan pesanan lunas, tidak termasuk refund selesai.</p></div>
-        <label for="purchaseRankingPeriod">Periode
+        <div><span class="purchase-ranking-eyebrow">ANALISIS PENJUALAN</span><h5 class="mb-1">Pelanggan &amp; produk terlaris</h5><p>Ranking pelanggan mengikuti periode; ranking cookies mengikuti batch PO tertutup terakhir yang memiliki penjualan.</p></div>
+        <label for="purchaseRankingPeriod">Periode pelanggan
           <select id="purchaseRankingPeriod" class="form-select form-select-sm" onchange="filterPurchaseRankings()">
             <option value="all" ${purchaseRankingPeriod === 'all' ? 'selected' : ''}>Semua waktu</option>
             <option value="year" ${purchaseRankingPeriod === 'year' ? 'selected' : ''}>Tahun ini · ${currentYear}</option>
@@ -164,7 +149,7 @@ function purchaseRankingsMarkup() {
         </div>
         <div class="col-lg-6">
           <section class="purchase-ranking-panel">
-            <div class="purchase-ranking-panel-heading"><span class="purchase-ranking-icon purchase-ranking-icon-product"><i class="bi bi-bag-check"></i></span><div><h6>Produk paling banyak dibeli</h6><p>Diurutkan dari jumlah unit terjual</p></div></div>
+            <div class="purchase-ranking-panel-heading"><span class="purchase-ranking-icon purchase-ranking-icon-product"><i class="bi bi-bag-check"></i></span><div><h6>Cookies paling banyak dibeli</h6><p>${popularBatchName ? `Batch PO: ${batchHtml(popularBatchName)}` : 'Belum ada penjualan pada batch PO yang ditutup'}</p></div></div>
             <input id="purchaseProductSearch" class="form-control form-control-sm purchase-ranking-search" type="search" aria-label="Cari produk" placeholder="Cari nama produk" value="${batchHtml(purchaseProductQuery)}" oninput="filterPurchaseRankings()">
             <div id="purchaseProductResults" class="purchase-ranking-list"></div>
           </section>
@@ -360,7 +345,7 @@ const A = {
             ['No.', 'Foto', 'Kode Produk', 'Nama Produk', 'Deskripsi', 'Harga', 'Status', 'Aksi'],
             products.map(
                 (p, i) =>
-                    `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td><span class="badge ${p.active ? 'bg-success' : 'bg-secondary'}">${p.active ? 'Ready' : 'Tidak ready'}</span></td><td><button class="btn btn-sm ${p.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="setProductAvailability(${p.id}, ${!p.active})">${p.active ? 'Sembunyikan' : 'Tampilkan'}</button> ${adminEditButton(`prodForm(${p.id})`)}</td></tr>`,
+                    `<tr><td>${i + 1}</td><td><img class="admin-product-thumbnail" src="${productImage(p.img)}" alt="${p.nama}"></td><td>${p.kode}</td><td>${p.nama}</td><td>${p.desc.slice(0, 70)}</td><td>${rp(p.harga)}</td><td><span class="badge ${p.active ? 'bg-success' : 'bg-secondary'}">${p.active ? 'Ready' : 'Tidak ready'}</span></td><td><div class="d-flex flex-column align-items-center gap-2"><button class="btn btn-sm ${p.active ? 'btn-outline-danger' : 'btn-outline-success'}" onclick="setProductAvailability(${p.id}, ${!p.active})">${p.active ? 'Sembunyikan' : 'Tampilkan'}</button>${adminEditButton(`prodForm(${p.id})`)}</div></td></tr>`,
             ),
         '',
         true,
@@ -675,7 +660,7 @@ const sales = ({ limit } = {}) => {
         const address = order.fulfillment === 'pickup' ? '-' : order.alamat || '-';
         const paymentFilter = customerCancelled ? 'Dibatalkan' : order.payment_status;
         return `<tr data-payment-status="${batchHtml(paymentFilter)}"><td>${index + 1}</td><td><strong>#${order.id}</strong><br>${batchHtml(order.nama)}<small class="d-block text-muted">${batchHtml(order.telepon || '-')}</small></td>
-      <td>${order.items.map(item => `${item.qty}x ${batchHtml(item.nama)}`).join('<br>')}</td><td>${rp(order.total)}</td><td>${fulfillment}</td><td class="order-address-cell">${batchHtml(String(address).replace(/^Wilayah:\s*/i, ''))}</td><td>${formatDateTime(order.tgl)}</td>
+      <td class="order-products-cell">${order.items.map(item => `<div>${item.qty}x ${batchHtml(item.nama)}</div>`).join('')}</td><td>${rp(order.total)}</td><td>${fulfillment}</td><td class="order-address-cell">${batchHtml(String(address).replace(/^Wilayah:\s*/i, ''))}</td><td>${formatDateTime(order.tgl)}</td>
       <td>${payment}</td><td class="refund-resolution-cell">${refund}</td><td>${proof}</td><td>${status}${order.cancellation_reason ? `<button type="button" class="order-reason-link" onclick="showCancellationReason(${order.id})"><i class="bi bi-info-circle"></i><span>Lihat alasan<br>pembatalan</span></button>` : ''}</td><td>${stageEvidence('before')}<div class="mt-1">${uploadEvidenceControl('before')}</div></td>
       <td>${order.fulfillment === 'pickup' ? '<span class="text-muted">Tidak berlaku untuk Pick Up</span>' : `${stageEvidence('after')}<div class="mt-1">${uploadEvidenceControl('after')}</div>`}</td></tr>`;
     });

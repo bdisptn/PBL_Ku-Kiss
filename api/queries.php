@@ -22,28 +22,42 @@ function product_list(bool $includeInactive = false): array
     return $products;
 }
 
-// Cookies terlaris berdasarkan kuantitas pesanan lunas pada bulan berjalan.
+// Cookies terlaris pada batch tertutup terakhir yang memiliki penjualan lunas.
 function popular_cookie_list(): array
 {
     return db()
         ->query(
-            "SELECT p.id_produk AS id, p.kode_produk AS code, p.nama_produk AS name,
-                    p.deskripsi AS description, p.harga AS price,
-                    p.gambar AS image_path, c.id_kategori AS category_id,
-                    c.nama_kategori AS category_name, p.aktif AS active,
-                    SUM(detail.jumlah)::INTEGER AS sold_quantity
-             FROM pesanan order_record
-             JOIN detail_pesanan detail ON detail.id_pesanan = order_record.id_pesanan
-             JOIN produk p ON p.id_produk = detail.id_produk AND p.aktif = TRUE
-             JOIN kategori c ON c.id_kategori = p.id_kategori AND c.nama_kategori = 'Cookies'
-             WHERE order_record.status_pembayaran = 'Lunas'
-               AND order_record.status_pesanan <> 'Dibatalkan'
-               AND order_record.status_refund <> 'Selesai'
-               AND order_record.tanggal_pesan >= date_trunc('month', CURRENT_DATE)
-               AND order_record.tanggal_pesan < date_trunc('month', CURRENT_DATE) + INTERVAL '1 month'
-             GROUP BY p.id_produk, c.id_kategori
-             ORDER BY sold_quantity DESC, p.nama_produk, p.id_produk
-             LIMIT 3",
+            "WITH batch_cookie_sales AS (
+                 SELECT b.id_batch AS batch_id, b.nama_batch AS batch_name,
+                        b.tanggal_buka AS batch_start_date,
+                        p.id_produk AS id, p.kode_produk AS code, p.nama_produk AS name,
+                        p.deskripsi AS description, p.harga AS price, p.gambar AS image_path,
+                        c.id_kategori AS category_id, c.nama_kategori AS category_name,
+                        p.aktif AS active, SUM(detail.jumlah)::INTEGER AS sold_quantity
+                 FROM batch_po b
+                 JOIN pesanan order_record ON order_record.id_batch = b.id_batch
+                 JOIN detail_pesanan detail ON detail.id_pesanan = order_record.id_pesanan
+                 JOIN produk p ON p.id_produk = detail.id_produk AND p.aktif = TRUE
+                 JOIN kategori c ON c.id_kategori = p.id_kategori AND c.nama_kategori = 'Cookies'
+                 WHERE b.status_batch IN ('ditutup', 'diproduksi', 'selesai')
+                   AND order_record.status_pembayaran = 'Lunas'
+                   AND order_record.status_pesanan <> 'Dibatalkan'
+                   AND order_record.status_refund <> 'Selesai'
+                 GROUP BY b.id_batch, b.nama_batch, b.tanggal_buka, p.id_produk, c.id_kategori
+             ),
+             latest_batch_with_sales AS (
+                 SELECT batch_id, batch_name
+                 FROM batch_cookie_sales
+                 GROUP BY batch_id, batch_name, batch_start_date
+                 ORDER BY batch_start_date DESC, batch_id DESC
+                 LIMIT 1
+             )
+             SELECT sales.id, sales.code, sales.name, sales.description, sales.price,
+                    sales.image_path, sales.category_id, sales.category_name, sales.active,
+                    sales.sold_quantity, sales.batch_id, sales.batch_name
+             FROM batch_cookie_sales sales
+             JOIN latest_batch_with_sales latest USING (batch_id, batch_name)
+             ORDER BY sales.sold_quantity DESC, sales.name, sales.id",
         )
         ->fetchAll();
 }
