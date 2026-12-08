@@ -247,7 +247,7 @@ CREATE TABLE IF NOT EXISTS pesanan (
     alasan_penolakan TEXT,
     alasan_pembatalan VARCHAR(300),
     status_refund VARCHAR(20) NOT NULL DEFAULT 'Tidak Ada' CHECK (
-        status_refund IN ('Tidak Ada', 'Menunggu', 'Selesai')
+        status_refund IN ('Tidak Ada', 'Menunggu', 'Selesai', 'Tidak Perlu Refund')
     ),
     refund_diproses_pada TIMESTAMP,
     metode_pembayaran VARCHAR(30) CHECK (
@@ -550,10 +550,13 @@ ALTER TABLE pesanan ADD CONSTRAINT chk_status_pembayaran CHECK (
 );
 
 ALTER TABLE pesanan
+DROP CONSTRAINT IF EXISTS pesanan_status_refund_check;
+
+ALTER TABLE pesanan
 DROP CONSTRAINT IF EXISTS chk_status_refund;
 
 ALTER TABLE pesanan ADD CONSTRAINT chk_status_refund CHECK (
-    status_refund IN ('Tidak Ada', 'Menunggu', 'Selesai')
+    status_refund IN ('Tidak Ada', 'Menunggu', 'Selesai', 'Tidak Perlu Refund')
 );
 
 UPDATE pesanan

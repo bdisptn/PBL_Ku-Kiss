@@ -713,6 +713,22 @@ async function closeBatch(id) {
     }
 }
 
+async function finishBatch(id) {
+    const batch = batches.find(value => value.id === Number(id));
+    if (!batch || !confirm(`Tandai batch "${batch.nama}" selesai? Pastikan seluruh pesanan sudah selesai dikirim atau dibatalkan.`)) {
+        return;
+    }
+    try {
+        const result = await api('batch-finish', { method: 'POST', body: { id: batch.id } });
+        flash(result.message);
+        adminDataLoaded = false;
+        await loadAdminData();
+        await render();
+    } catch (error) {
+        flash(error.message);
+    }
+}
+
 // Pengeluaran
 const savedExpenseQuantity = expense => Number(expense?.quantity || 0);
 const savedExpenseUnit = (expense, fallback = 'gram') =>
@@ -750,6 +766,16 @@ function syncExpenseType() {
 
 function outForm(id) {
     const expense = outs.find(value => value.id === id);
+    const activeExpenseBatches = batches.filter(batch =>
+        ['dibuka', 'ditutup', 'diproduksi'].includes(batch.status),
+    );
+    const openExpenseBatches = batches.filter(batch => batch.status === 'dibuka');
+    if (!expense && !openExpenseBatches.length) {
+        return flash('Pengeluaran baru hanya dapat dicatat selama ada batch PO berstatus dibuka.');
+    }
+    if (expense && !activeExpenseBatches.some(batch => batch.id === expense.batchId)) {
+        return flash('Pengeluaran hanya dapat diedit selama batch PO terkait belum selesai.');
+    }
     if (expense?.type === 'Refund' || expense?.orderId) {
         return flash('Catatan refund dibuat otomatis dan tidak dapat diedit.');
     }
@@ -772,9 +798,18 @@ function outForm(id) {
     const typeOptions = ['Operasional', 'Tenaga Kerja', 'Bahan Baku', 'Dana Darurat']
         .map(type => `<option value="${type}" ${type === selectedType ? 'selected' : ''}>${type}</option>`)
         .join('');
+    const expenseBatchOptions = expense ? activeExpenseBatches : openExpenseBatches;
+    const selectedBatchId = expense?.batchId || openExpenseBatches[0]?.id;
+    const batchOptions = expenseBatchOptions
+        .map(
+            batch =>
+                `<option value="${batch.id}" ${batch.id === selectedBatchId ? 'selected' : ''}>${escapeHTML(batch.nama)} (${batch.status})</option>`,
+        )
+        .join('');
     modal(
         expense ? 'Edit Pengeluaran' : 'Tambah Pengeluaran',
-        `${expense && selectedType === 'Bahan Baku' && !selectedIngredient ? '<div class="alert alert-warning py-2">Bahan dari catatan lama tidak ada di daftar bahan baku. Pilih bahan yang terdaftar untuk melanjutkan.</div>' : ''}
+        `<label for="expenseBatch" class="small mt-2">Batch PO</label><select id="expenseBatch" class="form-select" ${expense ? 'disabled' : ''} required>${batchOptions}</select>
+        ${expense && selectedType === 'Bahan Baku' && !selectedIngredient ? '<div class="alert alert-warning py-2">Bahan dari catatan lama tidak ada di daftar bahan baku. Pilih bahan yang terdaftar untuk melanjutkan.</div>' : ''}
         <label for="expenseType" class="small mt-2">Jenis pengeluaran</label>
         <select id="expenseType" class="form-select" onchange="syncExpenseType()" ${expense ? 'disabled' : ''}>${typeOptions}</select>
         <div id="expenseMaterialFields">
@@ -846,6 +881,7 @@ function outForm(id) {
                 method: 'POST',
                 body: {
                     id: expense?.id || 0,
+                    batch_id: expense?.batchId || Number(val('expenseBatch')),
                     expense_date: date,
                     type,
                     description,
@@ -911,17 +947,28 @@ async function orderPayment(id, decision) {
     }
 }
 
-async function completeOrderRefund(id) {
+async function completeOrderRefund(id, resolution = 'refunded') {
     const order = orders.find(item => item.id === Number(id));
-    if (!order || order.refund_status !== 'Menunggu') return flash('Refund tidak sedang menunggu diproses.');
+    const noRefund = resolution === 'no_refund';
+    const canResolveNoRefund =
+        order?.status === 'Dibatalkan' &&
+        (order.refund_status === 'Menunggu' || order.refund_status === 'Tidak Ada');
+    if (!order || (noRefund ? !canResolveNoRefund : order.refund_status !== 'Menunggu')) {
+        return flash('Penyelesaian refund tidak tersedia untuk pesanan ini.');
+    }
     if (
         !confirm(
-            `Pastikan dana refund pesanan #${id} sebesar ${rp(order.total)} sudah benar-benar dikembalikan. Tandai refund selesai?`,
+            noRefund
+                ? `Selesaikan pembatalan pesanan #${id} tanpa refund? Pastikan tidak ada dana yang perlu dikembalikan.`
+                : `Pastikan dana refund pesanan #${id} sebesar ${rp(order.total)} sudah benar-benar dikembalikan. Tandai refund selesai?`,
         )
     )
         return;
     try {
-        const result = await api('refund-complete', { method: 'POST', body: { id } });
+        const result = await api('refund-complete', {
+            method: 'POST',
+            body: { id, resolution: noRefund ? 'no_refund' : 'refunded' },
+        });
         flash(result.message);
         adminDataLoaded = false;
         await loadAdminData();
@@ -932,11 +979,12 @@ async function completeOrderRefund(id) {
 }
 
 function showPaymentReason(id) {
-    const reason = orders.find(order => order.id === id)?.payment_reason;
-    if (!reason) return flash('Alasan penolakan belum tersedia pada data pesanan.');
+    const order = orders.find(item => item.id === Number(id));
+    if (!order) return flash('Pesanan tidak ditemukan.');
+    const reason = order.payment_reason?.trim();
     modal(
         'Pembayaran ditolak',
-        `<div class="order-reason-card order-reason-card--rejected"><span class="badge text-bg-danger mb-2"><i class="bi bi-exclamation-circle me-1"></i>Perlu ditindaklanjuti</span><strong class="d-block mb-1">Alasan penolakan</strong><p>${escapeHTML(reason)}</p></div>
+        `<div class="order-reason-card order-reason-card--rejected"><span class="badge text-bg-danger mb-2"><i class="bi bi-exclamation-circle me-1"></i>Perlu ditindaklanjuti</span><strong class="d-block mb-1">Alasan penolakan</strong><p>${escapeHTML(reason || 'Alasan penolakan belum tersedia pada data pesanan.')}</p></div>
      <small class="text-muted d-block mt-2">Alasan ini berasal dari catatan pembayaran pesanan.</small>`,
     );
 }
@@ -1171,8 +1219,8 @@ function deleteRecipe(productId) {
 
 function purchaseBatchIngredients(batchId) {
     const batch = batches.find(item => item.id === Number(batchId));
-    if (!batch || !['ditutup', 'diproduksi', 'selesai'].includes(batch.status)) {
-        return flash('Belanja bahan hanya dapat dikonfirmasi untuk batch yang sudah ditutup.');
+    if (!batch || batch.status !== 'dibuka') {
+        return flash('Belanja bahan baru hanya dapat dicatat selama batch PO berstatus dibuka.');
     }
     if (batch.materialsPurchasedAt) {
         return flash('Belanja bahan untuk batch ini sudah pernah dicatat.');

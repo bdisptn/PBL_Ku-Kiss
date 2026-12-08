@@ -95,6 +95,31 @@ function save_category(): never
     json_response(['message' => 'Kategori berhasil disimpan.']);
 }
 
+// Mengunci batch dan memastikan pengeluaran masih berada dalam masa pengerjaan.
+function lock_active_expense_batch(PDO $pdo, int $batchId): void
+{
+    $stmt = $pdo->prepare(
+        "SELECT 1 FROM batch_po
+         WHERE id_batch = ? AND status_batch IN ('dibuka', 'ditutup', 'diproduksi')
+         FOR UPDATE",
+    );
+    $stmt->execute([$batchId]);
+    if (!$stmt->fetchColumn()) {
+        throw new ApiException('Pengeluaran hanya dapat dicatat selama batch PO belum selesai.', 409);
+    }
+}
+
+function lock_open_expense_batch(PDO $pdo, int $batchId): void
+{
+    $stmt = $pdo->prepare(
+        "SELECT 1 FROM batch_po WHERE id_batch = ? AND status_batch = 'dibuka' FOR UPDATE",
+    );
+    $stmt->execute([$batchId]);
+    if (!$stmt->fetchColumn()) {
+        throw new ApiException('Pengeluaran baru hanya dapat dicatat selama batch PO berstatus dibuka.', 409);
+    }
+}
+
 // Menyimpan biaya bahan baku maupun pengeluaran operasional lainnya.
 function save_expense(): never
 {
@@ -150,16 +175,11 @@ function save_expense(): never
     try {
         $batchId = null;
         if ($id < 1) {
-            $batchStmt = $pdo->query(
-                "SELECT id_batch FROM batch_po
-                 WHERE status_batch = 'dibuka'
-                   AND tanggal_buka <= CURRENT_DATE
-                   AND tanggal_tutup >= CURRENT_DATE
-                 ORDER BY tanggal_buka DESC, id_batch DESC
-                 LIMIT 1 FOR UPDATE",
-            );
-            $activeBatchId = $batchStmt->fetchColumn();
-            $batchId = $activeBatchId === false ? null : (int) $activeBatchId;
+            $batchId = positive_int($data['batch_id'] ?? null, 'Batch PO');
+            if ($batchId < 1) {
+                throw new ApiException('Pilih batch PO yang berstatus dibuka untuk mencatat pengeluaran.', 409);
+            }
+            lock_open_expense_batch($pdo, $batchId);
         }
 
         $ingredient = null;
@@ -187,7 +207,7 @@ function save_expense(): never
 
         if ($id > 0) {
             $existingStmt = $pdo->prepare(
-                'SELECT id_bahan AS ingredient_id, satuan_bahan AS unit,
+                'SELECT id_batch AS batch_id, id_bahan AS ingredient_id, satuan_bahan AS unit,
                         jenis_pengeluaran AS type, jumlah_bahan AS quantity,
                         id_pesanan AS order_id,
                         CASE WHEN is_belanja_rekap IS TRUE THEN 1 ELSE 0 END AS batch_purchase
@@ -204,6 +224,10 @@ function save_expense(): never
             if ($existing['type'] === 'Refund' || $existing['order_id'] !== null) {
                 throw new ApiException('Catatan refund dibuat otomatis dan tidak dapat diedit.', 409);
             }
+            if ($existing['batch_id'] === null) {
+                throw new ApiException('Catatan tanpa batch PO tidak dapat diedit.', 409);
+            }
+            lock_active_expense_batch($pdo, (int) $existing['batch_id']);
             if ($existing['type'] !== $type) {
                 throw new ApiException('Jenis pengeluaran yang sudah dicatat tidak dapat diubah.', 409);
             }
