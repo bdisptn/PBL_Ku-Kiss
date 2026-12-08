@@ -159,6 +159,12 @@ const mapProduct = value => ({
     img: value.image_path || '',
     active: value.active === true,
 });
+const mapPopularCookie = value => ({
+    ...mapProduct(value),
+    soldQuantity: Number(value.sold_quantity),
+    batchId: Number(value.batch_id),
+    batchName: value.batch_name,
+});
 const mapOrder = value => ({
     ...value,
     id: Number(value.id),
@@ -192,7 +198,7 @@ async function loadBootstrap() {
     csrf = data.csrf;
     user = mapUser(data.user);
     products = data.products.map(mapProduct);
-    popularCookies = (data.popular_cookies || []).map(mapProduct);
+    popularCookies = (data.popular_cookies || []).map(mapPopularCookie);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
     activeBatch = data.active_batch
         ? {
@@ -239,6 +245,7 @@ async function loadAdminData() {
     const legacyExpenseMeasurements = load('mockExpenseStockWeights', {});
     orders = data.orders.map(mapOrder);
     products = data.products.map(mapProduct);
+    popularCookies = (data.popular_cookies || []).map(mapPopularCookie);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
     outs = data.expenses.map(value => ({
         id: Number(value.id),
