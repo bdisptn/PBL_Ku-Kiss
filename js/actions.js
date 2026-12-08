@@ -766,12 +766,14 @@ function syncExpenseType() {
 
 function outForm(id) {
     const expense = outs.find(value => value.id === id);
+    if (!expense && batches[0]?.status === 'selesai') {
+        return flash('Batch PO terbaru sudah selesai. Fitur tambah pengeluaran tidak tersedia.');
+    }
     const activeExpenseBatches = batches.filter(batch =>
         ['dibuka', 'ditutup', 'diproduksi'].includes(batch.status),
     );
-    const openExpenseBatches = batches.filter(batch => batch.status === 'dibuka');
-    if (!expense && !openExpenseBatches.length) {
-        return flash('Pengeluaran baru hanya dapat dicatat selama ada batch PO berstatus dibuka.');
+    if (!expense && !activeExpenseBatches.length) {
+        return flash('Pengeluaran baru hanya dapat dicatat selama ada batch PO yang belum selesai.');
     }
     if (expense && !activeExpenseBatches.some(batch => batch.id === expense.batchId)) {
         return flash('Pengeluaran hanya dapat diedit selama batch PO terkait belum selesai.');
@@ -798,8 +800,8 @@ function outForm(id) {
     const typeOptions = ['Operasional', 'Tenaga Kerja', 'Bahan Baku', 'Dana Darurat']
         .map(type => `<option value="${type}" ${type === selectedType ? 'selected' : ''}>${type}</option>`)
         .join('');
-    const expenseBatchOptions = expense ? activeExpenseBatches : openExpenseBatches;
-    const selectedBatchId = expense?.batchId || openExpenseBatches[0]?.id;
+    const expenseBatchOptions = activeExpenseBatches;
+    const selectedBatchId = expense?.batchId || activeExpenseBatches[0]?.id;
     const batchOptions = expenseBatchOptions
         .map(
             batch =>
@@ -1219,8 +1221,8 @@ function deleteRecipe(productId) {
 
 function purchaseBatchIngredients(batchId) {
     const batch = batches.find(item => item.id === Number(batchId));
-    if (!batch || batch.status !== 'dibuka') {
-        return flash('Belanja bahan baru hanya dapat dicatat selama batch PO berstatus dibuka.');
+    if (!batch || !['dibuka', 'ditutup', 'diproduksi'].includes(batch.status)) {
+        return flash('Belanja bahan hanya dapat dicatat selama batch PO belum selesai.');
     }
     if (batch.materialsPurchasedAt) {
         return flash('Belanja bahan untuk batch ini sudah pernah dicatat.');

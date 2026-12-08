@@ -109,14 +109,15 @@ function lock_active_expense_batch(PDO $pdo, int $batchId): void
     }
 }
 
-function lock_open_expense_batch(PDO $pdo, int $batchId): void
+function lock_latest_expense_batch(PDO $pdo): void
 {
-    $stmt = $pdo->prepare(
-        "SELECT 1 FROM batch_po WHERE id_batch = ? AND status_batch = 'dibuka' FOR UPDATE",
+    $stmt = $pdo->query(
+        'SELECT status_batch FROM batch_po
+         ORDER BY tanggal_buka DESC, id_batch DESC
+         LIMIT 1 FOR UPDATE',
     );
-    $stmt->execute([$batchId]);
-    if (!$stmt->fetchColumn()) {
-        throw new ApiException('Pengeluaran baru hanya dapat dicatat selama batch PO berstatus dibuka.', 409);
+    if ($stmt->fetchColumn() === 'selesai') {
+        throw new ApiException('Pengeluaran baru tidak dapat dicatat karena batch PO terbaru sudah selesai.', 409);
     }
 }
 
@@ -177,9 +178,10 @@ function save_expense(): never
         if ($id < 1) {
             $batchId = positive_int($data['batch_id'] ?? null, 'Batch PO');
             if ($batchId < 1) {
-                throw new ApiException('Pilih batch PO yang berstatus dibuka untuk mencatat pengeluaran.', 409);
+                throw new ApiException('Pilih batch PO yang belum selesai untuk mencatat pengeluaran.', 409);
             }
-            lock_open_expense_batch($pdo, $batchId);
+            lock_latest_expense_batch($pdo);
+            lock_active_expense_batch($pdo, $batchId);
         }
 
         $ingredient = null;

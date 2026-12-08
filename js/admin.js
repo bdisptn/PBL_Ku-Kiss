@@ -418,7 +418,14 @@ const A = {
         `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h4 class="mb-1">Daftar Pesanan</h4><p class="text-muted mb-0">Verifikasi pembayaran, pantau status, dan dokumentasikan pesanan.</p></div><select id="orderStatusFilter" class="form-select form-select-sm admin-filter" onchange="filterAdminOrders()"><option value="">Semua pembayaran</option><option value="Menunggu Verifikasi">Menunggu verifikasi</option><option value="Lunas">Lunas</option><option value="Ditolak">Ditolak</option><option value="Dibatalkan">Dibatalkan</option></select></div>${sales()}`,
     laporan: () => {
         const months = reportMonths();
-        const hasOpenExpenseBatch = batches.some(batch => batch.status === 'dibuka');
+        const latestBatch = batches[0];
+        const latestBatchFinished = latestBatch?.status === 'selesai';
+        const hasActiveExpenseBatch =
+            !latestBatchFinished &&
+            batches.some(batch => ['dibuka', 'ditutup', 'diproduksi'].includes(batch.status));
+        const expenseActionMessage = latestBatchFinished
+            ? 'Batch PO terbaru sudah selesai. Fitur tambah pengeluaran tidak tersedia.'
+            : 'Pengeluaran baru hanya dapat ditambahkan selama ada batch PO yang belum selesai.';
         const monthRows = months.map((month, index) => {
             const income = incomeForMonth(month);
             const expenses = expensesForMonth(month);
@@ -452,7 +459,7 @@ const A = {
         );
         return `<h4>Laporan Pemasukan dan Pengeluaran</h4><p class="text-muted">Pemasukan dihitung dari pesanan lunas. Total keuntungan merupakan pemasukan dikurangi pengeluaran.</p>
       <section class="mt-4"><h5>Ringkasan bulanan</h5>${tbl(['No.', 'Periode', 'Total uang keluar', 'Total uang masuk', 'Total keuntungan', 'Detail'], monthRows, '', true)}</section>
-      <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih batch PO yang berstatus dibuka untuk mencatat pengeluaran baru.</p>${hasOpenExpenseBatch ? '' : '<p class="text-danger small mb-0">Pengeluaran baru hanya dapat ditambahkan saat ada batch PO berstatus dibuka.</p>'}</div>${hasOpenExpenseBatch ? adminAddButton('outForm()', 'Tambah pengeluaran') : '<button type="button" class="btn btn-info btn-sm text-white" disabled title="Tidak ada batch PO berstatus dibuka"><i class="bi bi-plus-lg me-1"></i>Tambah pengeluaran</button>'}</div>
+      <section class="mt-4"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h5 class="mb-1">Catatan pengeluaran</h5><p class="text-muted small mb-0">Pilih batch PO yang belum selesai untuk mencatat pengeluaran baru.</p>${hasActiveExpenseBatch ? '' : `<p class="text-danger small mb-0">${batchHtml(expenseActionMessage)}</p>`}</div>${hasActiveExpenseBatch ? adminAddButton('outForm()', 'Tambah pengeluaran') : `<button type="button" class="btn btn-info btn-sm text-white" disabled title="${batchHtml(expenseActionMessage)}"><i class="bi bi-plus-lg me-1"></i>Tambah pengeluaran</button>`}</div>
       ${expenseRows.length ? tbl(['No.', 'Batch', 'Tanggal', 'Jenis', 'Keterangan', 'Jumlah bahan', 'Total (Rp)', 'Aksi'], expenseRows, '', true) : '<div class="box3d p-3 mt-2 text-muted">Belum ada catatan pengeluaran.</div>'}</section>
       <section class="mt-4"><h5>Laporan rekap kebutuhan bahan baku per batch tertutup</h5><p class="small text-muted">Kebutuhan dihitung dari jumlah pesanan lunas yang tidak dibatalkan atau refund selesai.</p>${closedBatchRows.length ? tbl(['No.', 'Batch PO', 'Laporan'], closedBatchRows, '', true) : '<div class="box3d p-3 text-muted">Belum ada batch tertutup.</div>'}</section>`;
     },
@@ -1113,12 +1120,12 @@ function batchIngredientReportDetail(
         !report.hasInventorySnapshot ||
         report.materials.length === 0 ||
         (report.hasInventorySnapshot && !report.materials.some(item => item.purchaseQuantity > 0)) ||
-        batch.status !== 'dibuka';
+        !['dibuka', 'ditutup', 'diproduksi'].includes(batch.status);
     const purchaseAction = batch.materialsPurchasedAt
         ? `<span class="badge text-bg-success">Belanja dicatat ${batchHtml(formatDateTime(batch.materialsPurchasedAt))}</span>`
-        : batch.status === 'dibuka'
+        : ['dibuka', 'ditutup', 'diproduksi'].includes(batch.status)
           ? `<button class="btn btn-success btn-sm" onclick="purchaseBatchIngredients(${batch.id})" ${purchaseDisabled ? `disabled title="${report.hasInventorySnapshot ? 'Lengkapi resep asli dan pastikan ada kebutuhan belanja.' : 'Rekap stok per bahan belum tersedia untuk batch ini.'}"` : ''}><i class="bi bi-cart-check me-1"></i>Belanja sekarang</button>`
-          : `<span class="badge text-bg-secondary">${batch.status === 'selesai' ? 'Batch selesai' : 'Belanja tidak tersedia setelah batch ditutup'}</span>`;
+          : `<span class="badge text-bg-secondary">Batch selesai</span>`;
     return `<div class="report-landscape"><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
       <div><h4 class="mb-1">Rekap Kebutuhan Bahan Baku</h4><p class="text-muted mb-0">Batch PO: ${batchHtml(batch.nama)} · ${batchHtml(batch.mulai || '-')} – ${batchHtml(batch.selesai || '-')}</p></div>
       <div class="d-flex gap-2">${purchaseAction}<button class="btn btn-maroon btn-sm" onclick="window.print()"><i class="bi bi-download me-1"></i>Download / Cetak</button></div>
