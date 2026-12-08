@@ -435,29 +435,27 @@ const list = (ps, btn) =>
 // 3. HALAMAN PELANGGAN (home, menu, produk, keranjang, checkout)
 // ============================================================
 // Komponen di bawah merender katalog, keranjang, checkout, pesanan, dan halaman akun.
-const goToBestSellerBrownies = () => {
-    const brownie = products.find(product => /brownie/i.test(product.nama) || /brownie/i.test(product.kat));
-    if (brownie) go(brownie.id);
-    else location.hash = '#/menu';
-};
-
 const P = {
-    home: () =>
-        `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}${batchStatusCard()}
+    home: () => {
+        const latestProduct = products.reduce(
+            (latest, product) => (!latest || product.id > latest.id ? product : latest),
+            null,
+        );
+        return `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}${batchStatusCard()}
         <div class="home-feature-grid">
             <section class="box3d home-hero-card" aria-labelledby="homeHeroTitle">
                 <div class="home-hero-visual">
-                    <img src="img/brownies.png" class="hero-img home-hero-image" alt="Brownies cokelat KU-KISS">
+                    ${latestProduct ? `<img src="${productImage(latestProduct.img)}" class="hero-img home-hero-image" alt="${escapeHTML(latestProduct.nama)}">` : ''}
                 </div>
                 <div class="home-hero-copy">
-                    <h1 id="homeHeroTitle">Best Seller Brownies</h1>
-                    <p>Cokelat pekat yang kaya dan sedikit pahit berpadu dengan tekstur fudgy yang lembut dan lumer, seperti pelukan hangat dalam setiap gigitan. Dipanggang segar dengan penuh cinta, brownies ini siap jadi si manis favorit yang bikin kamu susah bilang cukup di setiap batch Open PO.</p>
-                    <button class="btn btn-maroon" onclick="goToBestSellerBrownies()">Beli Sekarang</button>
+                    <h1 id="homeHeroTitle">Produk Terbaru</h1>
+                    <p>${latestProduct ? `<strong>${escapeHTML(latestProduct.nama)}</strong>${latestProduct.desc ? `<span class="home-product-description">${escapeHTML(latestProduct.desc)}</span>` : ''}` : '<span class="home-product-description">Belum ada produk terbaru.</span>'}</p>
+                    ${latestProduct ? `<button class="btn btn-maroon" onclick="go(${latestProduct.id})">Beli Sekarang</button>` : ''}
                 </div>
             </section>
-            <section class="box3d home-popular-panel" aria-labelledby="popularCookiesTitle">
+            <section class="box3d home-popular-panel" aria-labelledby="bestSellerTitle">
                 <div class="home-popular-heading">
-                    <h2 id="popularCookiesTitle">Cookies Terpopuler</h2>
+                    <h2 id="bestSellerTitle">Best Seller</h2>
                 </div>
                 ${popularCookies.length
                     ? `<div class="popular-list">${popularCookies.slice(0, 3).map(product => `<button type="button" class="popular-card hov" onclick="go(${product.id})" aria-label="Lihat ${escapeHTML(product.nama)}"><img class="pop mb-2" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}"><span class="popular-name">${escapeHTML(product.nama)}</span></button>`).join('')}</div>`
@@ -465,7 +463,8 @@ const P = {
             </section>
         </div>
     <div class="pill mx-auto my-4 catalog-heading">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
-    <div id="about" class="row g-3 mt-3"><div class="col-12"><section class="box3d p-3 p-md-4 text-center"><h6>ABOUT US</h6><p class="text-muted small about-description">KU-KISS menghadirkan soft-baked cookies rumahan dengan tekstur renyah di luar dan lembut di dalam. Dibuat dari bahan pilihan dan dipanggang fresh untuk menghadirkan rasa lezat di setiap gigitan. Tersedia dalam berbagai varian rasa yang cocok untuk menemani waktu santai, berkumpul bersama teman, maupun berbagi momen spesial dengan orang terdekat.</p></section></div><div class="col-12"><div class="about-highlights" aria-label="Informasi KU-KISS"><div class="about-highlight"><i class="bi bi-house-heart" aria-hidden="true"></i><span>Homemade</span></div><div class="about-highlight"><i class="bi bi-heart-fill" aria-hidden="true"></i><span>Made with Love</span></div><div class="about-highlight"><i class="bi bi-calendar-heart" aria-hidden="true"></i><span>Since 2024</span></div></div></div></div></div>`,
+    <div id="about" class="row g-3 mt-3"><div class="col-12"><section class="box3d p-3 p-md-4 text-center"><h6>ABOUT US</h6><p class="text-muted small about-description">KU-KISS menghadirkan soft-baked cookies rumahan dengan tekstur renyah di luar dan lembut di dalam. Dibuat dari bahan pilihan dan dipanggang fresh untuk menghadirkan rasa lezat di setiap gigitan. Tersedia dalam berbagai varian rasa yang cocok untuk menemani waktu santai, berkumpul bersama teman, maupun berbagi momen spesial dengan orang terdekat.</p></section></div><div class="col-12"><div class="about-highlights" aria-label="Informasi KU-KISS"><div class="about-highlight"><i class="bi bi-house-heart" aria-hidden="true"></i><span>Homemade</span></div><div class="about-highlight"><i class="bi bi-heart-fill" aria-hidden="true"></i><span>Made with Love</span></div><div class="about-highlight"><i class="bi bi-calendar-heart" aria-hidden="true"></i><span>Since 2024</span></div></div></div></div></div>`;
+    },
     // Penjelasan about us
 
     menu: () =>

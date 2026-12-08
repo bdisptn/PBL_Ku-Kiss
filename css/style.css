@@ -22,7 +22,7 @@ body {
 }
 
 .home-description {
-    text-align: justify;
+    text-align: center;
 }
 
 .about-description {
@@ -2208,12 +2208,26 @@ body.admin-menu-open {
     line-height: 1.55;
 }
 
+.home-product-description {
+    display: block;
+    text-align: center;
+}
+
+@media (min-width: 1200px) {
+    .home-product-description,
+    .about-description {
+        text-align: justify;
+    }
+}
+
 .home-hero-copy .btn {
     width: 100%;
     padding: 7px 14px;
 }
 
 .home-popular-panel {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
     min-width: 0;
     padding: 20px;
 }
@@ -2322,22 +2336,26 @@ body.admin-menu-open {
     min-width: 0;
 }
 
-/* Kartu Cookies Terpopuler memakai bentuk dan interaksi lembut seperti katalog. */
+/* Kartu Best Seller menjaga bentuk dan interaksi lembut seperti katalog. */
 .popular-list {
     display: grid;
+    min-width: 0;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    grid-auto-rows: 1fr;
+    gap: 12px;
     align-items: stretch;
+    padding: 4px 2px;
 }
 
 .popular-card {
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: flex-start;
+    justify-content: center;
+    gap: 12px;
     width: 100%;
     min-width: 0;
-    padding: 12px 8px;
+    padding: 18px 10px;
     color: #292929;
     background: #fff;
     border: 1px solid #f0e7e2;
@@ -2366,17 +2384,18 @@ body.admin-menu-open {
 }
 
 .popular-card .pop {
-    width: clamp(54px, 6vw, 78px);
-    height: clamp(54px, 6vw, 78px);
+    width: min(100%, 128px);
+    height: auto;
+    aspect-ratio: 1;
     flex: 0 0 auto;
 }
 
 .popular-name {
     display: block;
     width: 100%;
-    font-size: clamp(13px, 0.9vw, 14px);
+    font-size: clamp(13px, 1vw, 15px);
     line-height: 1.4;
-    overflow-wrap: normal;
+    overflow-wrap: anywhere;
     word-break: normal;
     text-wrap: balance;
 }
@@ -2402,41 +2421,72 @@ body.admin-menu-open {
     overflow-wrap: anywhere;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1199.98px) {
     .home-feature-grid {
         grid-template-columns: minmax(0, 1fr);
-        gap: 18px;
+        width: min(100%, 640px);
+        margin-inline: auto;
+        gap: 20px;
     }
 
     .home-hero-card {
         grid-template-columns: minmax(0, 1fr);
-        gap: 8px;
+        justify-items: center;
+        gap: 12px;
         min-height: 0;
-        padding: 18px;
+        padding: clamp(18px, 3vw, 26px);
+        text-align: center;
     }
 
     .home-hero-visual {
         grid-row: 1;
         width: 100%;
-        min-height: 190px;
+        min-height: 180px;
     }
 
     .home-hero-card .hero-img {
         align-self: center;
-        width: min(100%, 240px);
-        height: 200px;
+        width: min(100%, 220px);
+        height: 190px;
     }
 
     .home-hero-copy {
         grid-row: 2;
-        width: 100%;
-        padding: 4px;
+        width: min(100%, 500px);
+        margin-inline: auto;
+        padding: 0;
+        text-align: center;
+    }
+
+    .home-hero-copy p {
+        max-width: 500px;
+        margin-inline: auto;
+    }
+
+    .home-hero-copy .btn {
+        display: block;
+        width: min(100%, 280px);
+        margin-inline: auto;
     }
 
     .home-popular-panel {
-        padding: 16px;
+        padding: clamp(16px, 3vw, 22px);
     }
 
+    .home-popular-heading {
+        margin-bottom: 12px;
+    }
+
+    .popular-list {
+        gap: 10px;
+    }
+
+    .popular-card {
+        padding: 14px 8px;
+    }
+}
+
+@media (max-width: 768px) {
     .product-detail-image {
         flex: 1 1 100%;
         min-height: 220px;
@@ -2447,14 +2497,6 @@ body.admin-menu-open {
         height: 220px;
     }
 
-    .popular-list {
-        gap: 8px;
-    }
-
-    .popular-card {
-        padding: 10px 5px;
-    }
-
     .profile-static-field {
         grid-template-columns: 125px minmax(0, 1fr);
     }
@@ -2462,8 +2504,11 @@ body.admin-menu-open {
 
 @media (max-width: 420px) {
     .popular-list {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
+    }
+
+    .popular-card {
+        padding: 12px 8px;
     }
 
     .popular-name {
