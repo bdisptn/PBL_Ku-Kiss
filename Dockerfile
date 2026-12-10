@@ -41,4 +41,10 @@ RUN cp /var/www/html/config/config.example.php /var/www/html/config/config.php \
     && find /var/www/html/storage /var/www/html/public/uploads -type d -exec chmod 0750 {} \; \
     && find /var/www/html/storage /var/www/html/public/uploads -type f -exec chmod 0640 {} \;
 
+COPY docker/entrypoint.sh /usr/local/bin/kukiss-entrypoint
+RUN chmod +x /usr/local/bin/kukiss-entrypoint
+
+ENTRYPOINT ["kukiss-entrypoint"]
+CMD ["apache2-foreground"]
+
 EXPOSE 80
