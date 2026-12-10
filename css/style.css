@@ -2009,6 +2009,24 @@ body.admin-menu-open {
     line-height: 1.25;
 }
 
+@media (max-width: 575.98px) {
+    .order-progress .order-progress-label {
+        font-size: 12px;
+        letter-spacing: -0.2px;
+    }
+
+    .order-progress[style*="--progress-count: 6"] li:nth-child(3) .order-progress-label,
+    .order-progress[style*="--progress-count: 6"] li:nth-child(4) .order-progress-label {
+        max-width: 50px;
+    }
+}
+
+@media (max-width: 374.98px) {
+    .order-progress .order-progress-label {
+        font-size: 10px;
+    }
+}
+
 .order-summary {
     width: 100%;
     overflow: hidden;

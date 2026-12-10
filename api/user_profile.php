@@ -1,5 +1,5 @@
 <?php
-// Menyimpan perubahan nama dan nomor telepon pada profil pelanggan.
+// Menyimpan perubahan data profil pelanggan.
 function update_profile(array $user): never
 {
     csrf_check();
@@ -15,17 +15,40 @@ function update_profile(array $user): never
     $phone = valid_text($data['phone'] ?? '', 'Nomor handphone', 20, false);
     $photoPath = uploaded_image('photo', 'public/uploads/profiles');
     $existing = user_record((int) $user['id'], 'customer');
+    $username = $existing['username'];
+    if (array_key_exists('username', $data)) {
+        $username = strtolower(valid_text($data['username'], 'Username', 50));
+        if (!preg_match('/^[a-z0-9._-]+$/', $username)) {
+            if ($photoPath) {
+                remove_public_upload($photoPath);
+            }
+            throw new ApiException('Username hanya boleh berisi huruf, angka, titik, garis bawah, dan tanda hubung.', 422);
+        }
+        $usernameCheck = db()->prepare(
+            'SELECT 1 FROM pengguna WHERE role = \'customer\' AND lower(username) = lower(?) AND id_pengguna <> ?',
+        );
+        $usernameCheck->execute([$username, $user['id']]);
+        if ($usernameCheck->fetchColumn()) {
+            if ($photoPath) {
+                remove_public_upload($photoPath);
+            }
+            throw new ApiException('Username sudah digunakan. Pilih username lain.', 409);
+        }
+    }
     $nextPhoto = $photoPath ?? $existing['photo_path'];
     try {
         db()
             ->prepare(
-                'UPDATE pengguna SET nama = ?, no_telp = ?, foto = ?
+                'UPDATE pengguna SET nama = ?, username = ?, no_telp = ?, foto = ?
          WHERE id_pengguna = ? AND role = \'customer\'',
             )
-            ->execute([$name, $phone, $nextPhoto, $user['id']]);
+            ->execute([$name, $username, $phone, $nextPhoto, $user['id']]);
     } catch (Throwable $error) {
         if ($photoPath) {
             remove_public_upload($photoPath);
+        }
+        if ($error instanceof PDOException && $error->getCode() === '23505') {
+            throw new ApiException('Username sudah digunakan. Pilih username lain.', 409);
         }
         throw $error;
     }
