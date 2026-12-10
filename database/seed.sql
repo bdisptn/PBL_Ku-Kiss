@@ -93,7 +93,7 @@ VALUES
             WHERE
                 kode_kategori = 'COO'
         ),
-        'pistachio.png'
+        'doublechoco.png'
     ),
     (
         'COO-MON-001',
@@ -109,4 +109,20 @@ VALUES
                 kode_kategori = 'COO'
         ),
         'cookie-monster.png'
+    ),
+    (
+        'BRO-FGD-001',
+        'Fudgy Brownies',
+        'Brownies panggang dengan tekstur yang super padat, moist, dan legit di mulut. Dibuat dari cokelat pilihan berkualitas tinggi dengan lapisan shiny crust yang tipis di atasnya, menghadirkan rasa cokelat pekat yang kaya dan memuaskan di setiap gigitan.',
+        13000,
+        (
+            SELECT
+                id_kategori
+            FROM
+                kategori
+            WHERE
+                kode_kategori = 'BRO'
+        ),
+        'brownies.png' 
     ) ON CONFLICT (kode_produk) DO NOTHING;
+    
