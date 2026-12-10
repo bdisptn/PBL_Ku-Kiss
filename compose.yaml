@@ -34,6 +34,8 @@ services:
       db:
         condition: service_healthy
     environment:
+      # Skema sudah dibuat oleh skrip init Postgres; akun aplikasi tidak punya hak DDL.
+      RUN_MIGRATIONS: "0"
       DB_HOST: db
       DB_PORT: 5432
       DB_NAME: ${POSTGRES_DB:-kukiss}
