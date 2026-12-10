@@ -577,8 +577,8 @@ const P = {
         const subtotal = Number(pesanan.subtotal ?? pesanan.total - ongkir);
         const delivery = pesanan.fulfillment === 'delivery' || (pesanan.fulfillment !== 'pickup' && pesanan.alamat !== 'Pick Up');
         const tahap = delivery
-            ? ['Menunggu verifikasi pembayaran', 'Disiapkan', 'Siap diantar', 'Sedang diantar', 'Telah diterima', 'Selesai']
-            : ['Verifikasi pembayaran', 'Disiapkan', 'Siap diambil', 'Pesanan telah diambil', 'Selesai'];
+            ? ['Verifikasi Pembayaran', 'Disiapkan', 'Siap diantar', 'Sedang diantar', 'Telah diterima', 'Selesai']
+            : ['Verifikasi Pembayaran', 'Disiapkan', 'Siap diambil', 'Pesanan telah diambil', 'Selesai'];
         const deliveryStatusIndex = {
             Diproses: 1,
             Disiapkan: 1,
@@ -600,8 +600,8 @@ const P = {
             : pesanan.payment_status !== 'Lunas'
               ? 0
               : (delivery ? deliveryStatusIndex : pickupStatusIndex)[pesanan.status] ?? 1;
-        const statusLabel = delivery
-            ? tahap[statusIndex] || pesanan.status
+        const statusLabel = pesanan.payment_status === 'Menunggu Verifikasi'
+            ? 'Verifikasi Pembayaran'
             : tahap[statusIndex] || pesanan.status;
         const cancellation = orderCancellationEligibility(pesanan);
         const canOfferCancellation = !['Pesanan telah diambil', 'Selesai', 'Dibatalkan'].includes(pesanan.status);
@@ -626,7 +626,7 @@ const P = {
           pesanan.payment_status === 'Ditolak'
               ? `<div class="payment-rejection-reason customer-payment-rejection"><span class="badge text-bg-danger mb-2"><i class="bi bi-exclamation-circle me-1"></i>Pembayaran ditolak</span><strong class="d-block mb-1">Alasan</strong><p class="mb-0">${escapeHTML(pesanan.payment_reason || 'Alasan penolakan belum tersedia. Silakan hubungi admin.')}</p></div>`
               : pesanan.payment_status
-                ? `<div class="alert ${pesanan.payment_status === 'Lunas' ? 'alert-success' : 'alert-warning'}">${pesanan.payment_status === 'Lunas' ? 'Pembayaran sudah diverifikasi' : `Pembayaran: <strong>${escapeHTML(pesanan.payment_status)}</strong>`}</div>`
+                ? `<div class="alert ${pesanan.payment_status === 'Lunas' ? 'alert-success' : 'alert-warning'}">${pesanan.payment_status === 'Lunas' ? 'Pembayaran sudah diverifikasi' : pesanan.payment_status === 'Menunggu Verifikasi' ? 'Verifikasi Pembayaran' : `Pembayaran: <strong>${escapeHTML(pesanan.payment_status)}</strong>`}</div>`
                 : ''
       }
       ${pesanan.status === 'Dibatalkan' ? `<div class="alert alert-danger">Pesanan dibatalkan. Periksa status pembayaran untuk informasi lebih lanjut.${pesanan.cancellation_reason ? `<br><strong>Alasan:</strong> ${escapeHTML(pesanan.cancellation_reason)}` : ''}</div>` : ''}
@@ -785,7 +785,7 @@ const P = {
                       order => `<article class="box3d p-3 p-md-4 mb-3">
       <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
         <div><strong>Pesanan #${order.id}</strong><div class="text-muted small">${formatDateTime(order.tgl)}</div></div>
-        <span class="badge ${order.payment_status === 'Lunas' ? 'text-bg-success' : order.payment_status === 'Ditolak' ? 'text-bg-danger' : 'text-bg-warning'}">${order.payment_status || order.status}</span>
+        <span class="badge ${order.payment_status === 'Lunas' ? 'text-bg-success' : order.payment_status === 'Ditolak' ? 'text-bg-danger' : 'text-bg-warning'}">${order.payment_status === 'Menunggu Verifikasi' ? 'Verifikasi Pembayaran' : order.payment_status || order.status}</span>
       </div>
       <div class="my-3">${order.items.map(item => `<div class="d-flex justify-content-between gap-2"><span>${item.nama} × ${item.qty}</span><span>${rp(item.harga * item.qty)}</span></div>`).join('')}</div>
       <div class="d-flex justify-content-between align-items-center border-top pt-3 gap-2 flex-wrap">
@@ -882,11 +882,11 @@ const P = {
       <form class="profile-form" onsubmit="saveProfile(event)">
         <header class="profile-hero">
           <div class="profile-identity">
-            <img src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil ${user.nama}" class="profile-avatar">
+            <img src="${user.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil ${escapeHTML(user.nama || '')}" class="profile-avatar">
             <div class="profile-identity-copy">
               <span class="profile-eyebrow">AKUN PELANGGAN</span>
-              <h1>${user.nama || 'Nama belum diatur'}</h1>
-              <span class="profile-username"><i class="bi bi-person"></i> ${user.username || '-'}</span>
+              <h1>${escapeHTML(user.nama || 'Nama belum diatur')}</h1>
+              <span class="profile-username"><i class="bi bi-person"></i> ${escapeHTML(user.username || '-')}</span>
             </div>
           </div>
           <div class="profile-edit-actions">
@@ -904,22 +904,23 @@ const P = {
             <div class="profile-info-grid">
               <label class="profile-info-item">
                 <span class="profile-info-label">Nama lengkap</span>
-                <span class="profile-info-value" id="profileNamaValue">${user.nama || '-'}</span>
-                <input class="form-control profile-edit-input" id="profileNama" value="${user.nama || ''}" autocomplete="name" placeholder="Masukkan nama lengkap" required hidden>
+                <span class="profile-info-value" id="profileNamaValue">${escapeHTML(user.nama || '-')}</span>
+                <input class="form-control profile-edit-input" id="profileNama" value="${escapeHTML(user.nama || '')}" autocomplete="name" placeholder="Masukkan nama lengkap" required hidden>
+              </label>
+              <label class="profile-info-item">
+                <span class="profile-info-label">Username</span>
+                <span class="profile-info-value" id="profileUsernameValue">${escapeHTML(user.username || '-')}</span>
+                <input class="form-control profile-edit-input" id="profileUsername" value="${escapeHTML(user.username || '')}" autocomplete="username" maxlength="50" pattern="[A-Za-z0-9._-]+" autocapitalize="off" spellcheck="false" placeholder="Masukkan username" required hidden>
               </label>
               <div class="profile-info-item">
-                <span class="profile-info-label">Username</span>
-                <span class="profile-info-value">${user.username || '-'}</span>
-              </div>
-              <div class="profile-info-item">
                 <span class="profile-info-label">Email</span>
-                <span class="profile-info-value">${user.email || '-'}</span>
+                <span class="profile-info-value">${escapeHTML(user.email || '-')}</span>
                 <span class="profile-info-note"><i class="bi bi-lock-fill me-1"></i>Email tidak dapat diubah</span>
               </div>
               <label class="profile-info-item">
                 <span class="profile-info-label">Nomor handphone</span>
-                <span class="profile-info-value" id="profileTeleponValue">${user.telepon || '-'}</span>
-                <input class="form-control profile-edit-input" id="profileTelepon" type="tel" value="${user.telepon || ''}" autocomplete="tel" placeholder="Masukkan nomor handphone" hidden>
+                <span class="profile-info-value" id="profileTeleponValue">${escapeHTML(user.telepon || '-')}</span>
+                <input class="form-control profile-edit-input" id="profileTelepon" type="tel" value="${escapeHTML(user.telepon || '')}" autocomplete="tel" placeholder="Masukkan nomor handphone" hidden>
               </label>
             </div>
           </section>

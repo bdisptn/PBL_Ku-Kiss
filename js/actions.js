@@ -470,9 +470,9 @@ function showQris() {
     );
 }
 
-// Satu mode edit mengubah nama dan nomor telepon bersama-sama; email tetap hanya-baca.
+// Satu mode edit mengubah data profil pelanggan; email tetap hanya-baca.
 function editProfile() {
-    for (const field of ['Nama', 'Telepon']) {
+    for (const field of ['Nama', 'Username', 'Telepon']) {
         const input = $('#profile' + field);
         const value = $('#profile' + field + 'Value');
         if (input) input.hidden = false;
@@ -495,6 +495,7 @@ async function saveProfile(event) {
     try {
         const form = new FormData();
         form.set('name', $('#profileNama').value.trim());
+        form.set('username', $('#profileUsername').value.trim());
         form.set('phone', $('#profileTelepon').value.trim());
         const result = await api('profile-save', { method: 'POST', body: form });
         user = mapUser(result.user);
