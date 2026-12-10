@@ -1242,7 +1242,7 @@ function purchaseBatchIngredients(batchId) {
         .join('');
     modal(
         'Konfirmasi Belanja Bahan',
-        `<p>Belanja bahan untuk batch <strong>${escapeHTML(batch.nama)}</strong>? Setelah dikonfirmasi, satu catatan pengeluaran ringkasan akan dibuat hari ini dengan keterangan <strong>Rekap Bahan Baku Batch ${escapeHTML(batch.nama)}</strong>.</p>
+        `<p>Belanja kebutuhan untuk <strong>${escapeHTML(batch.nama)}</strong>? Setelah dikonfirmasi, satu catatan pengeluaran ringkasan akan dibuat hari ini dengan keterangan <strong>Rekap Bahan Baku ${escapeHTML(batch.nama)}</strong>.</p>
         <ul class="mb-2">${materialList}</ul>
         <p class="mb-0"><strong>Total biaya: ${formatReportCurrency(report.totalCost)}</strong></p>
         <small class="text-muted">Resep dummy tidak dapat dibelanjakan. Konfirmasi hanya dapat dilakukan satu kali untuk setiap batch.</small>`,

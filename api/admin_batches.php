@@ -536,7 +536,7 @@ function purchase_batch_ingredients(): never
             );
             $expenseInsert->execute([
                 $batchId,
-                'Rekap Bahan Baku Batch ' . $batch['name'],
+                'Rekap Bahan Baku ' . $batch['name'],
                 number_format($totalCost, 2, '.', ''),
             ]);
         }
