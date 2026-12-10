@@ -4,7 +4,9 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libonig-dev libpq-dev \
     && docker-php-ext-install -j"$(nproc)" mbstring pdo_pgsql \
     && php -m | grep -qi '^fileinfo$' \
-    && a2enmod headers rewrite \
+    && a2dismod -f mpm_event mpm_worker || true \
+    && rm -f /etc/apache2/mods-enabled/mpm_event.* /etc/apache2/mods-enabled/mpm_worker.* \
+    && a2enmod mpm_prefork headers rewrite \
     && printf '%s\n' \
         '<Directory /var/www/html>' \
         '    Options -Indexes +FollowSymLinks' \
