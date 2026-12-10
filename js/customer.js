@@ -441,6 +441,13 @@ const P = {
             (latest, product) => (!latest || product.id > latest.id ? product : latest),
             null,
         );
+        const homePopularCookies = popularCookies.length
+            ? popularCookies.slice(0, 3)
+            : !hasStartedBatch
+              ? ['COO-MAT-001', 'COO-RED-001', 'COO-MON-001']
+                    .map(code => products.find(product => product.kode === code))
+                    .filter(Boolean)
+              : [];
         return `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}${batchStatusCard()}
         <div class="home-feature-grid">
             <section class="box3d home-hero-card" aria-labelledby="homeHeroTitle">
@@ -457,8 +464,8 @@ const P = {
                 <div class="home-popular-heading">
                     <h2 id="bestSellerTitle">Best Seller</h2>
                 </div>
-                ${popularCookies.length
-                    ? `<div class="popular-list">${popularCookies.slice(0, 3).map(product => `<button type="button" class="popular-card hov" onclick="go(${product.id})" aria-label="Lihat ${escapeHTML(product.nama)}"><img class="pop mb-2" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}"><span class="popular-name">${escapeHTML(product.nama)}</span></button>`).join('')}</div>`
+                ${homePopularCookies.length
+                    ? `<div class="popular-list">${homePopularCookies.map(product => `<button type="button" class="popular-card hov" onclick="go(${product.id})" aria-label="Lihat ${escapeHTML(product.nama)}"><img class="pop mb-2" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}"><span class="popular-name">${escapeHTML(product.nama)}</span></button>`).join('')}</div>`
                     : '<p class="text-muted small mb-0">Belum ada penjualan cookies pada batch PO yang sudah ditutup.</p>'}
             </section>
         </div>
