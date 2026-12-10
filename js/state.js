@@ -91,6 +91,7 @@ let products = [],
     cats = [],
     orders = [],
     activeBatch = null,
+    hasStartedBatch = false,
     outs = [],
     batches = [],
     batchProductRecap = [],
@@ -208,6 +209,7 @@ async function loadBootstrap() {
               endDate: data.active_batch.end_date,
           }
         : null;
+    hasStartedBatch = Boolean(data.has_started_batch);
     deliveryAreas = (data.delivery_areas || []).map(value => ({
         id: Number(value.id),
         name: value.name,

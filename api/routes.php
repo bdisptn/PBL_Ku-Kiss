@@ -29,6 +29,7 @@ try {
             'categories' => category_list(),
             'delivery_areas' => delivery_area_list(),
             'active_batch' => active_batch_info(),
+            'has_started_batch' => has_started_batch(),
         ]);
     }
 

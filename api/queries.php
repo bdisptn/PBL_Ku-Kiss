@@ -180,6 +180,15 @@ function active_batch_info(): ?array
     return $batch ?: null;
 }
 
+// Menentukan apakah periode batch PO pertama sudah dimulai.
+function has_started_batch(): bool
+{
+    return filter_var(
+        db()->query('SELECT EXISTS (SELECT 1 FROM batch_po WHERE tanggal_buka <= CURRENT_DATE)')->fetchColumn(),
+        FILTER_VALIDATE_BOOLEAN,
+    );
+}
+
 // Rekap jumlah produk pada tiap batch berdasarkan pesanan yang tercatat.
 function batch_product_recap(): array
 {
