@@ -115,3 +115,8 @@ Database dan unggahan disimpan pada named volumes. `docker compose down` menghen
 - Sajikan aplikasi melalui HTTPS dan lindungi `config/` serta `storage/` di web server.
 - Jadwalkan backup database, `storage/`, dan `public/uploads/`.
 - Siapkan SMTP dan kebijakan verifikasi email/reset password sebelum membuka pendaftaran ke publik.
+
+
+## Migrasi database otomatis (Railway / Docker)
+
+Saat container `app` start, `scripts/migrate.sh` menjalankan `database/schema.sql`, `database/seed.sql`, lalu `database/migrations/*.sql` berurutan. Tiap file hanya dijalankan sekali (dicatat di tabel `schema_migrations`). Migrasi memakai `POSTGRES_USER`/`POSTGRES_PASSWORD` jika ada (atau `MIGRATE_DB_USER`/`MIGRATE_DB_PASSWORD`), lalu memberi hak akses ke `DB_USER`. `20261205_cookie_recipes.sql` butuh bahan baku yang diisi admin; jika belum ada, file itu dilewati dengan peringatan dan dicoba lagi saat start berikutnya. Set `SKIP_DB_MIGRATIONS=1` untuk mematikan fitur ini.

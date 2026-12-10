@@ -1,7 +1,7 @@
 FROM php:8.3-apache-bookworm
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libonig-dev libpq-dev \
+    && apt-get install -y --no-install-recommends libonig-dev libpq-dev postgresql-client \
     && docker-php-ext-install -j"$(nproc)" mbstring pdo_pgsql \
     && php -m | grep -qi '^fileinfo$' \
     && a2enmod headers rewrite \
@@ -42,3 +42,6 @@ RUN cp /var/www/html/config/config.example.php /var/www/html/config/config.php \
     && find /var/www/html/storage /var/www/html/public/uploads -type f -exec chmod 0640 {} \;
 
 EXPOSE 80
+
+# Jalankan migrasi database (sekali per file) sebelum Apache menerima trafik.
+CMD ["sh", "-c", "sh /var/www/html/scripts/migrate.sh && exec apache2-foreground"]
