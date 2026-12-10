@@ -5,7 +5,10 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./docker/postgres-init/10-create-app-role.sh:/docker-entrypoint-initdb.d/10-create-app-role.sh:ro
+      - ./database/migrations/000_legacy_account_conversion.sql:/docker-entrypoint-initdb.d/15-legacy-account-conversion.sql:ro
       - ./database/schema.sql:/docker-entrypoint-initdb.d/20-schema.sql:ro
+      - ./database/migrations/20261210_schema_data_backfill.sql:/docker-entrypoint-initdb.d/25-schema-data-backfill.sql:ro
+      - ./database/migrations/20261210_remove_dummy_seed_data.sql:/docker-entrypoint-initdb.d/27-remove-dummy-seed-data.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/30-seed.sql:ro
       - ./docker/postgres-init/40-grant-app-access.sh:/docker-entrypoint-initdb.d/40-grant-app-access.sh:ro
     environment:
