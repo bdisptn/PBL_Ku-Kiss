@@ -5,7 +5,7 @@
 let renderSequence = 0;
 async function render() {
     const sequence = ++renderSequence;
-    const [r = '', a, b] = location.hash.slice(2).split('/');
+    const [r = '', a, b, c] = location.hash.slice(2).split('/');
     const root = $('#root');
 
     if (!appReady) {
@@ -46,12 +46,15 @@ async function render() {
             if (sequence !== renderSequence) return;
         }
         const halamanAdmin =
-            a === 'laporan' && b
-                ? reportDetail(b)
-                : a === 'bahan' && b
-                  ? batchIngredientReportDetail(b)
-                  : (A[a] || A.dashboard)();
+            a === 'laporan' && b === 'batch' && c
+                ? batchIngredientReportDetail(c, '#/admin/laporan', 'Kembali ke Laporan Keuangan')
+                : a === 'laporan' && b
+                  ? reportDetail(b)
+                  : a === 'bahan' && b
+                    ? batchIngredientReportDetail(b)
+                    : (A[a] || A.dashboard)();
         root.innerHTML = adminLayout(a || 'dashboard', halamanAdmin);
+        updateTableCounts();
         startAdminNotificationPolling();
         if (a === 'penjualan') {
             filterAdminOrders();
@@ -105,6 +108,15 @@ async function render() {
         }
         const page = r === 'pesanan' && !a ? P.riwayat : P[r || 'home'];
         root.innerHTML = site(page ? page(a) : P.home());
+        if (r === 'produk' && a) {
+            const productCard = document.getElementById(`menu-product-${a}`);
+            if (productCard) {
+                const bounds = productCard.getBoundingClientRect();
+                if (bounds.top < 0 || bounds.bottom > window.innerHeight) {
+                    productCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+        }
         if (user?.role === 'customer' && !customerNotificationsLoaded) {
             loadCustomerNotifications()
                 .then(() => {
@@ -124,7 +136,7 @@ async function render() {
     chart();
 }
 window.addEventListener('hashchange', () => {
-    window.scrollTo(0, 0);
+    if (location.hash.slice(2).split('/')[0] !== 'produk') window.scrollTo(0, 0);
     render();
 });
 loadBootstrap()

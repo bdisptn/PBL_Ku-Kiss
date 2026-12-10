@@ -11,9 +11,20 @@ const toggleAuthPassword = (id, button) => {
     button.innerHTML = input.type === 'password' ? '<i class="bi bi-eye"></i>' : '<i class="bi bi-eye-slash"></i>';
     button.setAttribute('aria-label', input.type === 'password' ? 'Tampilkan password' : 'Sembunyikan password');
 };
-const rp = n => 'Rp ' + Number(n).toLocaleString('id-ID') + ',00';
+const rp = n =>
+    'Rp ' +
+    Number(n).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const load = (k, d) => JSON.parse(localStorage.getItem(k) || 'null') || d,
     save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const POST_LOGIN_DESTINATION_KEY = 'postLoginDestination';
+const savePostLoginDestination = destination => {
+    if (destination === '#/keranjang') sessionStorage.setItem(POST_LOGIN_DESTINATION_KEY, destination);
+};
+const takePostLoginDestination = role => {
+    const destination = sessionStorage.getItem(POST_LOGIN_DESTINATION_KEY);
+    sessionStorage.removeItem(POST_LOGIN_DESTINATION_KEY);
+    return role === 'customer' && destination === '#/keranjang' ? destination : null;
+};
 const escapeHTML = value =>
     String(value ?? '').replace(
         /[&<>"']/g,
@@ -76,11 +87,16 @@ const YM = new Date().toLocaleDateString('sv-SE').slice(0, 7);
 // Data utama aplikasi disimpan di memori; keranjang dan draft feedback disimpan
 // di browser agar tidak hilang ketika halaman dimuat ulang.
 let products = [],
+    popularCookies = [],
     cats = [],
     orders = [],
+    activeBatch = null,
+    hasStartedBatch = false,
     outs = [],
     batches = [],
     batchProductRecap = [],
+    batchMaterialRecap = [],
+    recipes = [],
     deliveryAreas = [];
 let cart = load('cart', []),
     user = null,
@@ -90,10 +106,6 @@ let cart = load('cart', []),
     ordersLoaded = false;
 let ingredients = [];
 const BAHAN_UNITS = ['gram', 'pcs', 'ml'];
-// TODO: ganti stok, satuan, dan rekap pemakaian lokal ini dengan endpoint asli.
-let mockIngredientStocks = load('mockIngredientStocks', {}),
-    mockIngredientUnits = load('mockIngredientUnits', {}),
-    batchIngredientConsumption = load('mockBatchIngredientConsumption', []);
 let adminNotificationItems = [];
 let adminFeedbackItems = [];
 let q = '',
@@ -148,6 +160,12 @@ const mapProduct = value => ({
     img: value.image_path || '',
     active: value.active === true,
 });
+const mapPopularCookie = value => ({
+    ...mapProduct(value),
+    soldQuantity: Number(value.sold_quantity),
+    batchId: Number(value.batch_id),
+    batchName: value.batch_name,
+});
 const mapOrder = value => ({
     ...value,
     id: Number(value.id),
@@ -181,14 +199,37 @@ async function loadBootstrap() {
     csrf = data.csrf;
     user = mapUser(data.user);
     products = data.products.map(mapProduct);
+    popularCookies = (data.popular_cookies || []).map(mapPopularCookie);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
+    activeBatch = data.active_batch
+        ? {
+              id: Number(data.active_batch.id),
+              name: data.active_batch.name,
+              startDate: data.active_batch.start_date,
+              endDate: data.active_batch.end_date,
+          }
+        : null;
+    hasStartedBatch = Boolean(data.has_started_batch);
     deliveryAreas = (data.delivery_areas || []).map(value => ({
         id: Number(value.id),
         name: value.name,
         shipping_fee: Number(value.shipping_fee),
     }));
     if (deliveryArea && !deliveryAreas.some(area => String(area.id) === String(deliveryArea))) deliveryArea = '';
-    cart = cart.filter(item => products.some(product => product.id === Number(item.id)));
+    cart = cart
+        .filter(item => products.some(product => product.id === Number(item.id)))
+        .map(item => {
+            const product = prod(item.id);
+            return {
+                ...item,
+                id: product.id,
+                nama: product.nama,
+                harga: product.harga,
+                qty: Math.max(0, Math.floor(Number(item.qty) || 0)),
+                pick: item.pick !== false,
+            };
+        })
+        .filter(item => item.qty > 0);
     save('cart', cart);
     appReady = true;
 }
@@ -206,10 +247,14 @@ async function loadAdminData() {
     const legacyExpenseMeasurements = load('mockExpenseStockWeights', {});
     orders = data.orders.map(mapOrder);
     products = data.products.map(mapProduct);
+    popularCookies = (data.popular_cookies || []).map(mapPopularCookie);
     cats = data.categories.map(value => ({ id: Number(value.id), kode: value.code, nama: value.name }));
     outs = data.expenses.map(value => ({
         id: Number(value.id),
         batchId: Number(value.batch_id),
+        orderId: value.order_id === null ? null : Number(value.order_id),
+        type: value.type || 'Bahan Baku',
+        isBatchPurchase: Boolean(value.batch_purchase),
         bulan: value.expense_date.slice(0, 7),
         tanggal: value.expense_date,
         ingredientId: Number(value.ingredient_id || 0),
@@ -227,15 +272,8 @@ async function loadAdminData() {
     }));
     ingredients = data.ingredients.map(value => {
         const id = Number(value.id);
-        const unit = BAHAN_UNITS.includes(value.unit)
-            ? value.unit
-            : BAHAN_UNITS.includes(mockIngredientUnits[id])
-              ? mockIngredientUnits[id]
-              : 'gram';
-        const apiStock = value.stock_quantity ?? (unit === 'gram' ? value.stock_grams : undefined);
-        const stockQuantity = Number(apiStock ?? mockIngredientStocks[id] ?? (value.available ? 1000 : 0));
-        mockIngredientStocks[id] = stockQuantity;
-        mockIngredientUnits[id] = unit;
+        const unit = BAHAN_UNITS.includes(value.unit) ? value.unit : 'gram';
+        const stockQuantity = Number(value.stock_quantity ?? 0);
         return {
             id,
             name: value.name,
@@ -244,20 +282,56 @@ async function loadAdminData() {
             available: stockQuantity > 0,
         };
     });
-    save('mockIngredientStocks', mockIngredientStocks);
-    save('mockIngredientUnits', mockIngredientUnits);
+    recipes = (data.recipes || []).map(value => ({
+        id: Number(value.id),
+        productId: Number(value.product_id),
+        productName: value.product_name,
+        yieldCount: Number(value.yield_count),
+        isDummy: Boolean(value.is_dummy),
+        ingredients: (value.ingredients || []).map(item => ({
+            ingredientId: Number(item.ingredient_id),
+            ingredientName: item.ingredient_name,
+            unit: item.unit || '',
+            quantity: Number(item.quantity),
+            batchCost: Number(item.batch_cost),
+        })),
+    }));
     batches = data.batches.map(value => ({
         id: Number(value.id),
         nama: value.name,
         mulai: value.start_date,
         selesai: value.end_date,
         status: value.status,
+        materialsPurchasedAt: value.materials_purchased_at || '',
+        inventoryProcessedAt: value.inventory_processed_at || '',
     }));
+    const today = new Date().toLocaleDateString('sv-SE');
+    const currentBatch = data.batches.find(
+        batch => batch.status === 'dibuka' && batch.start_date <= today && batch.end_date >= today,
+    );
+    activeBatch = currentBatch
+        ? {
+              id: Number(currentBatch.id),
+              name: currentBatch.name,
+              startDate: currentBatch.start_date,
+              endDate: currentBatch.end_date,
+          }
+        : null;
     batchProductRecap = data.batch_product_recap.map(value => ({
         batchId: Number(value.batch_id),
         productId: Number(value.product_id),
         nama: value.product_name,
         jumlah: Number(value.quantity),
+    }));
+    batchMaterialRecap = (data.batch_material_recap || []).map(value => ({
+        batchId: Number(value.batch_id),
+        ingredientId: Number(value.ingredient_id),
+        requiredQuantity: Number(value.required_quantity),
+        stockUsed: Number(value.stock_used),
+        purchaseQuantity: Number(value.purchase_quantity),
+        unitCost: Number(value.unit_cost),
+        purchaseCost: Number(value.purchase_cost),
+        unit: value.unit,
     }));
     syncAdminNotifications(data);
     adminDataLoaded = true;

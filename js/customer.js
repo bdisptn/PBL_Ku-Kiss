@@ -2,6 +2,15 @@
 // ============================================================
 // Navigasi menyesuaikan sesi pelanggan, termasuk tautan riwayat dan notifikasi.
 const unreadCustomerNotificationCount = () => customerNotificationItems.filter(item => !item.read_at).length;
+const customerCartItemCount = () => cart.reduce((total, item) => total + Math.max(0, Number(item.qty) || 0), 0);
+function updateCustomerCartBadge() {
+    const badge = $('#customerCartCount');
+    if (!badge) return;
+    const count = customerCartItemCount();
+    badge.textContent = String(count);
+    badge.classList.toggle('d-none', count === 0);
+    badge.closest('a')?.setAttribute('aria-label', `Keranjang, ${count} pcs`);
+}
 const customerNavRoute = () => {
     const route = location.hash.slice(2).split('/')[0] || '';
     if (route === 'produk') return 'menu';
@@ -22,11 +31,18 @@ ${[
     ['', 'house', 'Home'],
     ['menu', 'journal-text', 'Menu'],
     ['keranjang', 'cart-fill', 'Keranjang'],
-    ['about', 'info-circle', 'About Us'],
 ]
     .map(([h, i, t]) => {
         const active = activeRoute === h;
-        return `<li><a class="nav-link${active ? ' active' : ''}" href="#/${h}"${active ? ' aria-current="page"' : ''}><i class="bi bi-${i}"></i> ${t}</a></li>`;
+        const cartBadge =
+            h === 'keranjang'
+                ? `<span id="customerCartCount" class="notification-count${customerCartItemCount() ? '' : ' d-none'}" aria-live="polite">${customerCartItemCount()}</span>`
+                : '';
+        const icon =
+            h === 'keranjang'
+                ? `<span class="cart-icon-badge-anchor"><i class="bi bi-${i}"></i>${cartBadge}</span>`
+                : `<i class="bi bi-${i}"></i>`;
+        return `<li><a class="nav-link${active ? ' active' : ''}" href="#/${h}"${active ? ' aria-current="page"' : ''}${h === 'keranjang' ? ` aria-label="Keranjang, ${customerCartItemCount()} pcs"` : ''}>${icon} ${t}</a></li>`;
     })
     .join('')}
 ${user?.role === 'customer' ? `<li><a class="nav-link${activeRoute === 'riwayat' ? ' active' : ''}" href="#/riwayat"${activeRoute === 'riwayat' ? ' aria-current="page"' : ''}><i class="bi bi-receipt"></i> Pesanan Saya</a></li>` : ''}
@@ -37,8 +53,8 @@ ${
 </a></li>`
         : ''
 }
-${user?.role !== 'admin' ? `<li><a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
-<li>${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
+${user?.role !== 'admin' ? `<li class="d-none d-lg-block"><a href="${user ? '#/profil' : '#/login'}" class="nav-profile-link${activeRoute === 'profil' ? ' is-active' : ''}" title="Profil"${activeRoute === 'profil' ? ' aria-current="page"' : ''}><img src="${user?.foto ? productImage(user.foto) : EMPTY_PROFILE_IMAGE}" alt="Foto profil" class="nav-profile-avatar"></a></li>` : ''}
+<li class="mt-2 mt-lg-0">${user ? `<button class="btn btn-sm btn-keluar" onclick="logout()"><i class="bi bi-box-arrow-left"></i> Keluar</button>` : `<a class="btn btn-sm btn-masuk" href="#/login" onclick="savePostLoginDestination(location.hash)"><i class="bi bi-box-arrow-in-right"></i> Masuk</a>`}</li>
 </ul></div></div></nav>`;
 };
 const foot =
@@ -46,6 +62,21 @@ const foot =
 <small class="text-muted d-block mt-2">${PICKUP_ADDRESS}</small></div>
 <div class="col-md-4"><h6 class="text-maroon">Informasi</h6><div class="text-muted small lh-lg"><i class="bi bi-telephone"></i> 0816 5442 005<br><i class="bi bi-envelope"></i> kukiss@gmail.com<br><i class="bi bi-instagram"></i> houseof.kukiss<br><i class="bi bi-facebook"></i> kukiss.official</div></div></div></footer>`;
 const PICKUP_ADDRESS = 'Jl. Arumba No.13, Tunggulwulung, Kec. Lowokwaru, Kota Malang, Jawa Timur 65143';
+const formatBatchDate = value => {
+    const [year, month, day] = String(value || '').split('-').map(Number);
+    if (!year || !month || !day) return '';
+    return new Date(year, month - 1, day).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+};
+const batchStatusCard = () => {
+    if (!activeBatch) {
+        return `<section class="batch-status-card is-closed" aria-live="polite"><span class="batch-status-icon"><i class="bi bi-calendar-x"></i></span><span><strong>Open PO sedang ditutup</strong><small>Belum ada batch pemesanan yang dibuka saat ini.</small></span></section>`;
+    }
+    return `<section class="batch-status-card is-open" aria-live="polite"><span class="batch-status-icon"><i class="bi bi-calendar-check"></i></span><span><strong>Open PO sedang dibuka</strong><small>${escapeHTML(activeBatch.name)} · ${formatBatchDate(activeBatch.startDate)}–${formatBatchDate(activeBatch.endDate)}</small></span></section>`;
+};
 const PICKUP_MAP_URL = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(PICKUP_ADDRESS)}`;
 function orderCancellationEligibility(order) {
     const scheduledValue = order.cancellation_deadline || order.scheduled_date;
@@ -168,6 +199,230 @@ const site = c =>
     `<div class="d-flex flex-column min-vh-100">${nav()}<main class="container py-4 flex-grow-1">${c}</main>${foot()}</div>`;
 const searchBox = (ph, cls = 'mx-auto') =>
     `<div class="search ${cls} mb-4"><i class="bi bi-search"></i><input placeholder="${ph}" value="${q}" onkeydown="if(event.key=='Enter'){q=this.value;location.hash='#/menu';render()}"></div>`;
+let expandedMenuProductId = null;
+const menuProductQuantities = {};
+localStorage.removeItem('menuProductQuantities');
+const menuProductQuantity = id => {
+    const cartItem = cart.find(item => Number(item.id) === Number(id));
+    if (cartItem) return Math.max(0, Math.floor(Number(cartItem.qty) || 0));
+    const quantity = Number(menuProductQuantities[id]);
+    return Number.isInteger(quantity) ? Math.max(0, Math.min(100, quantity)) : 0;
+};
+function clearMenuProductDraft(id) {
+    delete menuProductQuantities[Number(id)];
+    updateMenuProductQuantity(id);
+}
+const menuProductCard = product => {
+    const id = Number(product.id);
+    const expanded = expandedMenuProductId === id;
+    const alreadyInCart = cart.some(item => Number(item.id) === id);
+    const quantity = menuProductQuantity(id);
+    const description = String(product.desc || '');
+    const shortDescription =
+        description.length > 120 ? `${description.slice(0, 117).trimEnd()}...` : description;
+    return `<article id="menu-product-${id}" class="box3d menu-product-card${expanded ? ' is-expanded' : ''}">
+      <button type="button" class="menu-product-summary" onclick="toggleMenuProduct(${id})" aria-expanded="${expanded}">
+        <img class="ri-img${/double\s*choco/i.test(product.nama) ? ' double-choco-image' : ''}" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}">
+        <span class="menu-product-copy">
+          <strong>${escapeHTML(product.nama)}</strong>
+          <span class="menu-product-description">${escapeHTML(expanded ? description : shortDescription)}</span>
+          <span class="menu-product-price">${rp(product.harga)}</span>
+        </span>
+      </button>
+      <div class="menu-product-cart-control">
+        <button type="button" class="round-btn" onclick="toggleMenuProduct(${id})" aria-label="${expanded ? 'Tutup detail' : 'Atur jumlah ' + escapeHTML(product.nama)}" aria-expanded="${expanded}"><i class="bi ${expanded ? 'bi-x-lg' : 'bi-cart-fill'}"></i></button>
+      </div>
+      ${
+          expanded
+              ? `<div class="menu-product-expanded">
+          <div class="menu-product-quantity">
+            <span class="menu-product-quantity-label">Jumlah</span>
+            <div class="menu-quantity-stepper" aria-label="Jumlah ${escapeHTML(product.nama)}">
+              <button type="button" aria-label="Kurangi jumlah" onclick="adjustMenuProductQuantity(${id},-1)" ${quantity <= 0 ? 'disabled' : ''}>−</button>
+              <span aria-live="polite">${quantity}</span>
+              <button type="button" aria-label="Tambah jumlah" onclick="adjustMenuProductQuantity(${id},1)" ${!alreadyInCart && quantity >= 100 ? 'disabled' : ''}>+</button>
+            </div>
+          </div>
+          <button type="button" class="btn btn-maroon menu-product-add" onclick="addMenuProductToCart(${id})" ${quantity === 0 ? 'disabled' : ''}><i class="bi bi-cart-plus me-1"></i>${alreadyInCart ? 'Lihat Keranjang' : 'Tambah ke Keranjang'}</button>
+        </div>`
+              : ''
+      }
+    </article>`;
+};
+function menuProductCardBounds() {
+    return new Map(
+        [...document.querySelectorAll('.menu-product-card')].map(card => [
+            card.id,
+            {
+                card: card.getBoundingClientRect(),
+                boxShadow: getComputedStyle(card).boxShadow,
+                image: card.querySelector('.ri-img')?.getBoundingClientRect(),
+                copy: card.querySelector('.menu-product-copy')?.getBoundingClientRect(),
+                cartButton: card.querySelector('.menu-product-cart-control button')?.getBoundingClientRect(),
+                expandedPanel: card.querySelector('.menu-product-expanded'),
+                expandedPanelBounds: card.querySelector('.menu-product-expanded')?.getBoundingClientRect(),
+            },
+        ]),
+    );
+}
+function refreshMenuProductCard(id, previousBounds = null) {
+    const product = prod(id);
+    const card = document.getElementById(`menu-product-${id}`);
+    if (!product || !card) return;
+    const cardId = card.id;
+    card.outerHTML = menuProductCard(product);
+    if (!previousBounds) return;
+    const updatedCard = document.getElementById(cardId);
+    if (!updatedCard) return;
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    const duration = reducedMotion ? 0 : 520;
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+    const updatedCardBounds = updatedCard.getBoundingClientRect();
+    if (!duration) return;
+    if (Math.abs(previousBounds.card.height - updatedCardBounds.height) > 1 && updatedCard.animate) {
+        updatedCard.animate(
+            [
+                {
+                    height: `${previousBounds.card.height}px`,
+                    boxShadow: previousBounds.boxShadow,
+                    opacity: 0.94,
+                },
+                {
+                    height: `${updatedCardBounds.height}px`,
+                    boxShadow: getComputedStyle(updatedCard).boxShadow,
+                    opacity: 1,
+                },
+            ],
+            { duration, easing, fill: 'both' },
+        );
+    }
+
+    const nextExpandedPanel = updatedCard.querySelector('.menu-product-expanded');
+    if (previousBounds.expandedPanel && !nextExpandedPanel && previousBounds.expandedPanelBounds) {
+        const panel = previousBounds.expandedPanel;
+        panel.setAttribute('aria-hidden', 'true');
+        panel.inert = true;
+        panel.querySelectorAll('button').forEach(button => {
+            button.tabIndex = -1;
+        });
+        panel.style.position = 'absolute';
+        panel.style.left = `${previousBounds.expandedPanelBounds.left - previousBounds.card.left}px`;
+        panel.style.top = `${previousBounds.expandedPanelBounds.top - previousBounds.card.top}px`;
+        panel.style.width = `${previousBounds.expandedPanelBounds.width}px`;
+        panel.style.height = `${previousBounds.expandedPanelBounds.height}px`;
+        panel.style.margin = '0';
+        panel.style.pointerEvents = 'none';
+        panel.style.zIndex = '2';
+        updatedCard.append(panel);
+        if (panel.animate) {
+            const exitAnimation = panel.animate(
+                [
+                    { opacity: 1, transform: 'translateY(0)' },
+                    { opacity: 0, transform: 'translateY(-8px)' },
+                ],
+                { duration: 220, easing, fill: 'forwards' },
+            );
+            exitAnimation.onfinish = () => panel.remove();
+        } else {
+            panel.remove();
+        }
+    } else if (nextExpandedPanel && !previousBounds.expandedPanel && nextExpandedPanel.animate) {
+        nextExpandedPanel.animate(
+            [
+                { opacity: 0, transform: 'translateY(10px)' },
+                { opacity: 1, transform: 'translateY(0)' },
+            ],
+            { duration: 320, delay: 80, easing, fill: 'both' },
+        );
+    }
+
+    const animateMenuProductElement = (previousElementBounds, selector) => {
+        const element = updatedCard.querySelector(selector);
+        if (!previousElementBounds || !element || !element.animate) return;
+        const nextBounds = element.getBoundingClientRect();
+        if (!nextBounds.width || !nextBounds.height) return;
+        const translateX =
+            previousElementBounds.left -
+            previousBounds.card.left -
+            (nextBounds.left - updatedCardBounds.left);
+        const translateY =
+            previousElementBounds.top -
+            previousBounds.card.top -
+            (nextBounds.top - updatedCardBounds.top);
+        const scaleX = previousElementBounds.width / nextBounds.width;
+        const scaleY = previousElementBounds.height / nextBounds.height;
+        if (
+            Math.abs(translateX) > 1 ||
+            Math.abs(translateY) > 1 ||
+            Math.abs(scaleX - 1) > 0.01 ||
+            Math.abs(scaleY - 1) > 0.01
+        ) {
+            element.style.transformOrigin = 'top left';
+            element.animate(
+                [
+                    {
+                        transform: `translate(${translateX}px, ${translateY}px) scale(${scaleX}, ${scaleY})`,
+                        opacity: 0.72,
+                    },
+                    { transform: 'none', opacity: 1 },
+                ],
+                { duration, easing, fill: 'both' },
+            );
+        }
+    };
+    animateMenuProductElement(previousBounds.image, '.ri-img');
+    animateMenuProductElement(previousBounds.copy, '.menu-product-copy');
+    animateMenuProductElement(previousBounds.cartButton, '.menu-product-cart-control button');
+}
+function toggleMenuProduct(id) {
+    const productId = Number(id);
+    const previousProductId = expandedMenuProductId;
+    const scrollPosition = window.scrollY;
+    const previousBounds = menuProductCardBounds();
+    const switchingProducts = previousProductId !== null && previousProductId !== productId;
+    expandedMenuProductId = expandedMenuProductId === productId ? null : productId;
+    if (switchingProducts) {
+        refreshMenuProductCard(previousProductId, previousBounds.get(`menu-product-${previousProductId}`));
+    }
+    refreshMenuProductCard(productId, previousBounds.get(`menu-product-${productId}`));
+    window.scrollTo(0, scrollPosition);
+}
+function updateMenuProductQuantity(id) {
+    const quantity = menuProductQuantity(id);
+    const card = document.getElementById(`menu-product-${id}`);
+    const value = card?.querySelector('.menu-quantity-stepper span');
+    const decrement = card?.querySelector('.menu-quantity-stepper button:first-child');
+    const increment = card?.querySelector('.menu-quantity-stepper button:last-child');
+    const addButton = card?.querySelector('.menu-product-add');
+    if (value) value.textContent = String(quantity);
+    if (decrement) decrement.disabled = quantity <= 0;
+    if (increment) increment.disabled = quantity >= 100;
+    if (addButton) addButton.disabled = quantity === 0;
+}
+function adjustMenuProductQuantity(id, amount) {
+    const productId = Number(id);
+    const cartItem = cart.find(item => Number(item.id) === productId);
+    if (cartItem) {
+        qty(productId, amount);
+        return;
+    }
+    menuProductQuantities[productId] = Math.max(
+        0,
+        Math.min(100, menuProductQuantity(productId) + Math.trunc(Number(amount) || 0)),
+    );
+    updateMenuProductQuantity(productId);
+}
+function addMenuProductToCart(id) {
+    const productId = Number(id);
+    if (cart.some(item => Number(item.id) === productId)) {
+        location.hash = '#/keranjang';
+        return;
+    }
+    const quantity = menuProductQuantity(productId);
+    if (quantity === 0) return flash('Pilih jumlah produk terlebih dahulu.');
+    add(productId, false, quantity);
+    updateMenuProductQuantity(productId);
+}
 const list = (ps, btn) =>
     ps
         .map(
@@ -180,62 +435,66 @@ const list = (ps, btn) =>
 // 3. HALAMAN PELANGGAN (home, menu, produk, keranjang, checkout)
 // ============================================================
 // Komponen di bawah merender katalog, keranjang, checkout, pesanan, dan halaman akun.
-const goToBestSellerBrownies = () => {
-    const brownie = products.find(product => /brownie/i.test(product.nama) || /brownie/i.test(product.kat));
-    if (brownie) go(brownie.id);
-    else location.hash = '#/menu';
-};
-
 const P = {
-    home: () =>
-        `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}
+    home: () => {
+        const latestProduct = products.reduce(
+            (latest, product) => (!latest || product.id > latest.id ? product : latest),
+            null,
+        );
+        const homePopularCookies = popularCookies.length
+            ? popularCookies.slice(0, 3)
+            : !hasStartedBatch
+              ? ['COO-MAT-001', 'COO-RED-001', 'COO-MON-001']
+                    .map(code => products.find(product => product.kode === code))
+                    .filter(Boolean)
+              : [];
+        return `<div class="customer-home">${searchBox('Cari Disini', 'home-search')}${batchStatusCard()}
         <div class="home-feature-grid">
             <section class="box3d home-hero-card" aria-labelledby="homeHeroTitle">
                 <div class="home-hero-visual">
-                    <img src="img/brownies.png" class="hero-img home-hero-image" alt="Brownies cokelat KU-KISS">
+                    ${latestProduct ? `<img src="${productImage(latestProduct.img)}" class="hero-img home-hero-image" alt="${escapeHTML(latestProduct.nama)}">` : ''}
                 </div>
                 <div class="home-hero-copy">
-                    <h1 id="homeHeroTitle">Best Seller Brownies</h1>
-                    <p>Cokelat pekat yang kaya dan sedikit pahit berpadu dengan tekstur fudgy yang lembut dan lumer, seperti pelukan hangat dalam setiap gigitan. Dipanggang segar dengan penuh cinta, brownies ini siap jadi si manis favorit yang bikin kamu susah bilang cukup di setiap batch Open PO.</p>
-                    <button class="btn btn-maroon" onclick="goToBestSellerBrownies()">Beli Sekarang</button>
+                    <h1 id="homeHeroTitle">Produk Terbaru</h1>
+                    <p>${latestProduct ? `<strong>${escapeHTML(latestProduct.nama)}</strong>${latestProduct.desc ? `<span class="home-product-description">${escapeHTML(latestProduct.desc)}</span>` : ''}` : '<span class="home-product-description">Belum ada produk terbaru.</span>'}</p>
+                    ${latestProduct ? `<button class="btn btn-maroon" onclick="go(${latestProduct.id})">Beli Sekarang</button>` : ''}
                 </div>
             </section>
-            <section class="box3d home-popular-panel" aria-labelledby="popularCookiesTitle">
+            <section class="box3d home-popular-panel" aria-labelledby="bestSellerTitle">
                 <div class="home-popular-heading">
-                    <h2 id="popularCookiesTitle">Cookies Terpopuler</h2>
+                    <h2 id="bestSellerTitle">Best Seller</h2>
                 </div>
-                <div class="popular-list">${[3, 4, 5].map(i => `<button type="button" class="popular-card hov" onclick="go(${i})" aria-label="Lihat ${prod(i).nama}"><img class="pop mb-2" src="${productImage(prod(i).img)}" alt="${prod(i).nama}"><span class="popular-name">${prod(i).nama}</span></button>`).join('')}</div>
+                ${homePopularCookies.length
+                    ? `<div class="popular-list">${homePopularCookies.map(product => `<button type="button" class="popular-card hov" onclick="go(${product.id})" aria-label="Lihat ${escapeHTML(product.nama)}"><img class="pop mb-2" src="${productImage(product.img)}" alt="${escapeHTML(product.nama)}"><span class="popular-name">${escapeHTML(product.nama)}</span></button>`).join('')}</div>`
+                    : '<p class="text-muted small mb-0">Belum ada penjualan cookies pada batch PO yang sudah ditutup.</p>'}
             </section>
         </div>
     <div class="pill mx-auto my-4 catalog-heading">Catalog Menu</div><div class="d-flex gap-4 overflow-auto p-3 catalog-row">${products.map(p => `<div class="box3d cat hov"><img class="${/double\s*choco/i.test(p.nama) ? 'double-choco-image' : ''}" src="${productImage(p.img)}" alt="${p.nama}"><h6 class="my-3 cat-name">${p.nama}</h6><button class="btn btn-maroon btn-sm w-100" onclick="go(${p.id})">Beli Sekarang</button></div>`).join('')}</div>
-    <div id="about" class="row g-4 mt-3"><div class="col-lg-8"><div class="box3d h-100 p-4"><h6>ABOUT US</h6><p class="text-muted small about-description">KuKiss lahir dari kecintaan terhadap camilan manis berkualitas. Kami menghadirkan beragam varian soft-baked cookies buatan rumah dengan tekstur renyah di luar dan lembut lumer di dalam, karena kami percaya cookies premium tidak harus menguras kantong. Setiap varian dibuat dengan bahan-bahan pilihan dan resep yang diracik dengan teliti, agar setiap gigitan menghadirkan rasa yang konsisten dan berkesan. Untuk menjaga kesegaran dan cita rasa terbaik, KuKiss dijalankan dengan sistem Open Pre-Order (PO), di mana setiap pesanan dipanggang segar langsung dari oven sehingga tiba di tangan Anda dalam kondisi paling nikmat. Cocok untuk menemani hari-hari Anda, menjadi hadiah istimewa, atau melengkapi momen berkumpul bersama orang tersayang.</p></div></div><div class="col-lg-4"><div class="box3d h-100 p-4 text-center"><img src="img/brownies.png" style="width:200px"></div></div></div></div>`,
+    <div id="about" class="row g-3 mt-3"><div class="col-12"><section class="box3d p-3 p-md-4 text-center"><h6>ABOUT US</h6><p class="text-muted small about-description">KU-KISS menghadirkan soft-baked cookies rumahan dengan tekstur renyah di luar dan lembut di dalam. Dibuat dari bahan pilihan dan dipanggang fresh untuk menghadirkan rasa lezat di setiap gigitan. Tersedia dalam berbagai varian rasa yang cocok untuk menemani waktu santai, berkumpul bersama teman, maupun berbagi momen spesial dengan orang terdekat.</p></section></div><div class="col-12"><div class="about-highlights" aria-label="Informasi KU-KISS"><div class="about-highlight"><i class="bi bi-house-heart" aria-hidden="true"></i><span>Homemade</span></div><div class="about-highlight"><i class="bi bi-heart-fill" aria-hidden="true"></i><span>Made with Love</span></div><div class="about-highlight"><i class="bi bi-calendar-heart" aria-hidden="true"></i><span>Since 2024</span></div></div></div></div></div>`;
+    },
     // Penjelasan about us
 
     menu: () =>
         searchBox('Cari Menu', 'ms-auto') +
-        (list(products.filter(p => p.nama.toLowerCase().includes(q.toLowerCase()))) || '<p>Tidak ditemukan.</p>'),
+        (products.filter(p => p.nama.toLowerCase().includes(q.toLowerCase())).map(menuProductCard).join('') ||
+            '<div class="box3d p-4 text-center text-muted">Menu tidak ditemukan.</div>'),
 
     produk: id => {
-        const p = prod(id);
-        if (!p) return P.menu();
-        return (
-            `<div class="box3d ri product-detail d-flex flex-wrap mb-4"><div class="product-detail-image"><img src="${productImage(p.img)}" alt="${p.nama}"></div><div class="p-4 flex-grow-1 product-detail-info" style="min-width:260px"><h4>${p.nama}</h4><p class="text-muted">${p.desc}</p><div class="fs-5 mb-3">${rp(p.harga)}</div>
-    <div class="d-flex gap-3"><button class="round-btn" onclick="add(${p.id})"><i class="bi bi-cart-fill"></i></button><button class="btn btn-maroon flex-grow-1" onclick="add(${p.id},1)">Beli Sekarang</button></div></div></div>` +
-            list(
-                products.filter(x => x.id != id),
-                1,
-            )
-        );
+        const product = prod(id);
+        if (!product) return P.menu();
+        expandedMenuProductId = Number(product.id);
+        return P.menu();
     },
 
     keranjang: () =>
         !cart.length
-            ? `<div class="box3d p-5 text-center"><h5 class="text-maroon">Keranjang masih kosong</h5><a href="#/menu" class="btn btn-maroon mt-2">Lihat Menu</a></div>`
-            : cart
+            ? `<div class="box3d p-5 text-center"><h5 class="text-maroon">Keranjang masih kosong</h5><p class="text-muted mb-0">Total Item: ${customerCartItemCount()} pcs</p><a href="#/menu" class="btn btn-maroon mt-2">Lihat Menu</a></div>`
+            : `<div class="bg-white p-3 mb-3 rounded-3 box3d"><strong>Total Item: ${customerCartItemCount()} pcs</strong></div>` +
+              cart
                   .map(c => {
                       const p = prod(c.id);
                       return `<div class="box3d p-4 mb-4 d-flex gap-3 align-items-center"><input type="checkbox" class="form-check-input mt-0" style="width:20px;height:20px" ${c.pick ? 'checked' : ''} onchange="pick(${c.id},this.checked)">
-      <div class="flex-grow-1"><h6>${p.nama}</h6><p class="text-muted small mb-2">${p.desc}</p><div>${rp(p.harga)}</div></div><div class="text-center"><img src="${productImage(p.img)}" alt="${p.nama}" style="width:110px;height:100px;object-fit:cover"><div class="stepper"><i class="bi bi-dash-circle" onclick="qty(${c.id},-1)"></i>${c.qty}<i class="bi bi-plus-circle" onclick="qty(${c.id},1)"></i></div></div></div>`;
+      <div class="flex-grow-1"><h6>${escapeHTML(p.nama)}</h6><p class="text-muted small mb-2">${escapeHTML(p.desc)}</p><div>${rp(p.harga)}</div></div><div class="text-center"><img src="${productImage(p.img)}" alt="${escapeHTML(p.nama)}" style="width:110px;height:100px;object-fit:cover"><div class="stepper"><i class="bi bi-dash-circle" role="button" tabindex="0" aria-label="Kurangi jumlah ${escapeHTML(p.nama)}" onclick="qty(${c.id},-1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();qty(${c.id},-1)}"></i><input class="cart-quantity-input" type="number" min="0" step="1" inputmode="numeric" value="${c.qty}" aria-label="Jumlah ${escapeHTML(p.nama)}" onchange="setCartQuantity(${c.id},this.value)" onkeydown="if(event.key==='Enter'){this.blur()}"><i class="bi bi-plus-circle" role="button" tabindex="0" aria-label="Tambah jumlah ${escapeHTML(p.nama)}" onclick="qty(${c.id},1)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();qty(${c.id},1)}"></i></div><button type="button" class="btn btn-sm btn-outline-maroon mt-2" onclick="removeCartItem(${c.id})"><i class="bi bi-trash3 me-1"></i>Hapus</button></div></div>`;
                   })
                   .join('') +
               `<div class="bg-white p-4 rounded-3 box3d"><div class="d-flex justify-content-between mb-3"><span>Total Harga</span><span>${rp(sub())}</span></div><button class="btn btn-maroon w-100 py-2" onclick="toCheckout()">Pesan</button></div>`,
@@ -286,12 +545,21 @@ const P = {
         }
       </div>
       <div class="sec">
-        <div class="payment-proof-header">
-          <span class="chip">Detail Pembayaran</span>
-          <div class="qris-action-group"><span class="chip payment-qris-label">QRIS</span><button type="button" class="btn btn-maroon btn-sm" onclick="showQris()"><i class="bi bi-eye"></i> Lihat Barcode</button></div>
-        </div>
-        <label for="bk" class="chip mt-2">Upload Bukti Pembayaran</label>
-        <input type="file" id="bk" class="form-control mt-2" accept="image/jpeg,image/png,image/webp" onchange="bukti=true;$('#bkl').textContent=this.files[0].name"><small class="form-text text-muted">Format JPG, PNG, atau WebP.</small>
+        <section class="payment-method-section" aria-labelledby="paymentMethodTitle">
+          <h6 id="paymentMethodTitle" class="text-maroon payment-method-title">Metode Pembayaran</h6>
+          <div class="payment-method-content">
+            <div class="payment-qris-row">
+              <label class="form-label fw-medium payment-qris-label">QRIS</label>
+              <button type="button" class="btn btn-maroon btn-sm" onclick="showQris()"><i class="bi bi-eye"></i> Lihat Kode QRIS</button>
+            </div>
+            <div class="payment-proof-upload">
+              <label for="bk" class="form-label fw-medium payment-proof-label">Upload Bukti Pembayaran</label>
+              <input type="file" id="bk" class="form-control" accept="image/jpeg,image/png,image/webp" aria-describedby="paymentProofHelp bkl" onchange="bukti=Boolean(this.files.length);$('#bkl').textContent=this.files.length ? this.files[0].name : ''">
+            </div>
+            <small id="paymentProofHelp" class="form-text text-muted">Format JPG, PNG, atau WebP.</small>
+            <small id="bkl" class="form-text text-muted d-block" aria-live="polite"></small>
+          </div>
+        </section>
       </div>
       <div class="d-flex justify-content-between my-3 fw-semibold"><span>Total Pembayaran</span><span>${rp(sub() + ongkir)}</span></div>
       <button class="btn btn-maroon w-100 py-2" onclick="order()" ${mode === 'Pengantaran' && !selectedArea ? 'disabled' : ''}>Buat Pesanan</button>
@@ -351,25 +619,27 @@ const P = {
         const feedbackIsVideo = feedbackMedia.startsWith('data:video/');
         return `<section class="order-page">
       <div class="d-flex justify-content-between align-items-center gap-2 mb-3 flex-wrap">
-        <h4 class="mb-0">Detail Pesanan #${pesanan.id}</h4>
+        <h4 class="mb-0">Progress Pesanan #${pesanan.id}</h4>
         <a href="#/riwayat" class="btn btn-outline-maroon btn-sm"><i class="bi bi-arrow-left"></i> Riwayat Pesanan</a>
       </div>
       ${
           pesanan.payment_status === 'Ditolak'
               ? `<div class="payment-rejection-reason customer-payment-rejection"><span class="badge text-bg-danger mb-2"><i class="bi bi-exclamation-circle me-1"></i>Pembayaran ditolak</span><strong class="d-block mb-1">Alasan</strong><p class="mb-0">${escapeHTML(pesanan.payment_reason || 'Alasan penolakan belum tersedia. Silakan hubungi admin.')}</p></div>`
               : pesanan.payment_status
-                ? `<div class="alert ${pesanan.payment_status === 'Lunas' ? 'alert-success' : 'alert-warning'}">Pembayaran: <strong>${escapeHTML(pesanan.payment_status)}</strong></div>`
+                ? `<div class="alert ${pesanan.payment_status === 'Lunas' ? 'alert-success' : 'alert-warning'}">${pesanan.payment_status === 'Lunas' ? 'Pembayaran sudah diverifikasi' : `Pembayaran: <strong>${escapeHTML(pesanan.payment_status)}</strong>`}</div>`
                 : ''
       }
       ${pesanan.status === 'Dibatalkan' ? `<div class="alert alert-danger">Pesanan dibatalkan. Periksa status pembayaran untuk informasi lebih lanjut.${pesanan.cancellation_reason ? `<br><strong>Alasan:</strong> ${escapeHTML(pesanan.cancellation_reason)}` : ''}</div>` : ''}
       ${
           pesanan.refund_status && pesanan.refund_status !== 'Tidak Ada'
-              ? `<div class="alert ${pesanan.refund_status === 'Selesai' ? 'alert-success' : 'alert-info'}">
-          <strong><i class="bi bi-arrow-counterclockwise me-1"></i>${pesanan.refund_status === 'Selesai' ? 'Refund selesai' : 'Refund menunggu diproses'}</strong>
+              ? `<div class="alert ${pesanan.refund_status === 'Selesai' ? 'alert-success' : pesanan.refund_status === 'Tidak Perlu Refund' ? 'alert-secondary' : 'alert-info'}">
+          <strong><i class="bi bi-arrow-counterclockwise me-1"></i>${pesanan.refund_status === 'Selesai' ? 'Refund selesai' : pesanan.refund_status === 'Tidak Perlu Refund' ? 'Pembatalan selesai tanpa refund' : 'Refund menunggu diproses'}</strong>
           <div>${
               pesanan.refund_status === 'Selesai'
                   ? `Admin telah mengonfirmasi pengembalian dana sebesar ${rp(pesanan.total)}${pesanan.refund_completed_at ? ` pada ${formatDateTime(pesanan.refund_completed_at)}` : ''}.`
-                  : `Permintaan refund sebesar ${rp(pesanan.total)} sudah tercatat dan akan diproses admin secara manual.`
+                  : pesanan.refund_status === 'Tidak Perlu Refund'
+                    ? `Admin telah menyelesaikan pembatalan tanpa pengembalian dana${pesanan.refund_completed_at ? ` pada ${formatDateTime(pesanan.refund_completed_at)}` : ''}.`
+                    : `Permintaan refund sebesar ${rp(pesanan.total)} sudah tercatat dan akan diproses admin secara manual.`
           }</div>
         </div>`
               : ''
@@ -519,7 +789,7 @@ const P = {
       </div>
       <div class="my-3">${order.items.map(item => `<div class="d-flex justify-content-between gap-2"><span>${item.nama} × ${item.qty}</span><span>${rp(item.harga * item.qty)}</span></div>`).join('')}</div>
       <div class="d-flex justify-content-between align-items-center border-top pt-3 gap-2 flex-wrap">
-        <div><strong>Total ${rp(order.total)}</strong>${order.refund_status && order.refund_status !== 'Tidak Ada' ? `<span class="badge ${order.refund_status === 'Selesai' ? 'text-bg-success' : 'text-bg-info'} ms-2">${order.refund_status === 'Selesai' ? 'Refund selesai' : 'Refund menunggu'}</span>` : ''}</div><a href="#/pesanan/${order.id}" class="btn btn-maroon btn-sm">Lihat progres pesanan</a>
+        <div><strong>Total ${rp(order.total)}</strong>${order.refund_status && order.refund_status !== 'Tidak Ada' ? `<span class="badge ${order.refund_status === 'Selesai' ? 'text-bg-success' : order.refund_status === 'Tidak Perlu Refund' ? 'text-bg-secondary' : 'text-bg-info'} ms-2">${order.refund_status === 'Selesai' ? 'Refund selesai' : order.refund_status === 'Tidak Perlu Refund' ? 'Selesai tanpa refund' : 'Refund menunggu'}</span>` : ''}</div><a href="#/pesanan/${order.id}" class="btn btn-maroon btn-sm">Lihat Detail Pesanan</a>
       </div>
     </article>`,
                   )

@@ -331,6 +331,39 @@ function feedback_attachment_view(): never
     exit();
 }
 
+// Mengisi hash bukti lama secara bertahap agar pesanan terdahulu ikut diperiksa.
+function backfill_payment_proof_hashes(PDO $pdo): void
+{
+    $orders = $pdo->query(
+        'SELECT id_pesanan, bukti_pembayaran
+         FROM pesanan
+         WHERE bukti_pembayaran IS NOT NULL AND bukti_pembayaran_hash IS NULL
+         ORDER BY id_pesanan',
+    )->fetchAll();
+    $update = $pdo->prepare(
+        'UPDATE pesanan SET bukti_pembayaran_hash = ?
+         WHERE id_pesanan = ? AND bukti_pembayaran_hash IS NULL',
+    );
+
+    foreach ($orders as $order) {
+        $path = (string) $order['bukti_pembayaran'];
+        if (!preg_match('#^storage/payments/[a-f0-9]{40}\.(jpg|png|webp)$#', $path)) {
+            error_log('KU-KISS: path bukti pembayaran lama tidak valid untuk pesanan ' . (int) $order['id_pesanan']);
+            continue;
+        }
+        $fullPath = dirname(__DIR__) . '/' . $path;
+        if (!is_file($fullPath)) {
+            error_log('KU-KISS: file bukti pembayaran tidak ditemukan untuk pesanan ' . (int) $order['id_pesanan']);
+            continue;
+        }
+        $hash = hash_file('sha256', $fullPath);
+        if ($hash === false) {
+            throw new ApiException('Bukti pembayaran tersimpan gagal diverifikasi.', 500);
+        }
+        $update->execute([$hash, (int) $order['id_pesanan']]);
+    }
+}
+
 // Checkout membuat pesanan dan detailnya dalam transaksi database, termasuk
 // validasi batch, produk, metode pengambilan, ongkir, dan bukti pembayaran.
 function order_create(array $user): never
@@ -383,9 +416,27 @@ function order_create(array $user): never
         $address = $district['name'] . "\n" . $streetAddress;
     }
     $proofPath = uploaded_image('proof', 'storage/payments', true);
+    if ($proofPath === null) {
+        throw new ApiException('Bukti pembayaran wajib diunggah.', 422);
+    }
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        $proofHash = hash_file('sha256', dirname(__DIR__) . '/' . $proofPath);
+        if ($proofHash === false) {
+            throw new ApiException('Bukti pembayaran gagal diverifikasi.', 500);
+        }
+        $proofLock = $pdo->prepare('SELECT pg_advisory_xact_lock(7765123, hashtext(?))');
+        $proofLock->execute([$proofHash]);
+        backfill_payment_proof_hashes($pdo);
+        $duplicateCheck = $pdo->prepare(
+            'SELECT 1 FROM pesanan WHERE bukti_pembayaran_hash = ? LIMIT 1',
+        );
+        $duplicateCheck->execute([$proofHash]);
+        if ($duplicateCheck->fetchColumn()) {
+            throw new ApiException('Foto bukti pembayaran ini sudah pernah digunakan. Unggah bukti yang berbeda.', 409);
+        }
+
         $items = [];
         $subtotal = 0;
         foreach ($validatedItems as $item) {
@@ -423,8 +474,8 @@ function order_create(array $user): never
             'INSERT INTO pesanan
          (kode_pesanan, id_pelanggan, id_admin, id_batch, id_wilayah, metode_pengambilan,
           status_pesanan, status_pembayaran, metode_pembayaran, total_harga,
-          alamat_pengiriman, ongkir, bukti_pembayaran)
-       VALUES (?, ?, NULL, ?, ?, ?, \'Diproses\', \'Belum Dibayar\', \'QRIS\', ?, ?, ?, ?)
+          alamat_pengiriman, ongkir, bukti_pembayaran, bukti_pembayaran_hash)
+       VALUES (?, ?, NULL, ?, ?, ?, \'Diproses\', \'Belum Dibayar\', \'QRIS\', ?, ?, ?, ?, ?)
        RETURNING id_pesanan',
         );
         $stmt->execute([
@@ -437,6 +488,7 @@ function order_create(array $user): never
             $address,
             $shipping,
             $proofPath,
+            $proofHash,
         ]);
         $orderId = (int) $stmt->fetchColumn();
         $insertItem = $pdo->prepare(
@@ -485,7 +537,7 @@ function order_create(array $user): never
 }
 
 // Memproses verifikasi pembayaran, perubahan status pesanan, atau penyelesaian
-// refund oleh admin setelah dana benar-benar dikembalikan secara manual.
+// pembatalan oleh admin dengan refund maupun tanpa refund.
 function update_order(string $action, array $user): never
 {
     csrf_check();
@@ -498,6 +550,7 @@ function update_order(string $action, array $user): never
             'SELECT id_pesanan AS id, id_pelanggan AS customer_id,
               status_pembayaran AS payment_status,
               status_pesanan AS status, status_refund AS refund_status,
+              total_harga AS total,
               metode_pengambilan AS fulfillment,
               bukti_sebelum_path AS evidence_before_path,
               bukti_sesudah_path AS evidence_after_path
@@ -548,27 +601,46 @@ function update_order(string $action, array $user): never
                 );
             }
         } elseif ($action === 'refund') {
-            if (
-                $order['status'] !== 'Dibatalkan' ||
-                $order['payment_status'] !== 'Lunas' ||
-                $order['refund_status'] !== 'Menunggu'
-            ) {
-                throw new ApiException(
-                    'Refund hanya dapat diselesaikan untuk pesanan lunas yang dibatalkan dan menunggu refund.',
-                    409,
-                );
+            $resolution = $data['resolution'] ?? 'refunded';
+            if (!is_string($resolution) || !in_array($resolution, ['refunded', 'no_refund'], true)) {
+                throw new ApiException('Pilih penyelesaian refund yang valid.', 422);
             }
+            $refundIsPending =
+                $order['status'] === 'Dibatalkan' &&
+                $order['payment_status'] === 'Lunas' &&
+                $order['refund_status'] === 'Menunggu';
+            $noRefundNeeded =
+                $order['status'] === 'Dibatalkan' &&
+                $order['payment_status'] !== 'Lunas' &&
+                $order['refund_status'] === 'Tidak Ada';
+            if (
+                ($resolution === 'refunded' && !$refundIsPending) ||
+                ($resolution === 'no_refund' && !$refundIsPending && !$noRefundNeeded)
+            ) {
+                throw new ApiException('Penyelesaian hanya dapat dipilih untuk pesanan batal yang belum diselesaikan.', 409);
+            }
+            $refundStatus = $resolution === 'refunded' ? 'Selesai' : 'Tidak Perlu Refund';
             $pdo->prepare(
-                "UPDATE pesanan SET status_refund = 'Selesai', refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
-         WHERE id_pesanan = ?",
-            )->execute([$user['id'], $id]);
+                'UPDATE pesanan SET status_refund = ?, refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
+         WHERE id_pesanan = ?',
+            )->execute([$refundStatus, $user['id'], $id]);
+            if ($resolution === 'refunded' && (float) $order['total'] > 0) {
+                $pdo->prepare(
+                    "INSERT INTO pengeluaran
+                        (id_pesanan, jenis_pengeluaran, keterangan, total_pengeluaran, tanggal_pengeluaran)
+                     VALUES (?, 'Refund', ?, ?, CURRENT_DATE)
+                     ON CONFLICT DO NOTHING",
+                )->execute([$id, 'Refund pesanan #' . $id, $order['total']]);
+            }
             notify_customer(
                 $pdo,
                 (int) $order['customer_id'],
                 $id,
-                'refund_completed',
-                'Refund telah diproses',
-                'Refund pesanan #' . $id . ' telah dikonfirmasi selesai oleh admin.',
+                $resolution === 'refunded' ? 'refund_completed' : 'cancellation_completed_no_refund',
+                $resolution === 'refunded' ? 'Refund telah diproses' : 'Pembatalan selesai tanpa refund',
+                $resolution === 'refunded'
+                    ? 'Refund pesanan #' . $id . ' telah dikonfirmasi selesai oleh admin.'
+                    : 'Pembatalan pesanan #' . $id . ' selesai tanpa pengembalian dana.',
             );
         } else {
             if ($order['payment_status'] !== 'Lunas') {
