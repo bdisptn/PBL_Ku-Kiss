@@ -47,8 +47,13 @@ const EMPTY_PROFILE_IMAGE =
     encodeURIComponent(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" fill="#e5e8eb"/><circle cx="64" cy="45" r="24" fill="#aeb6bf"/><path d="M17 128c2-30 20-47 47-47s45 17 47 47" fill="#aeb6bf"/></svg>',
     );
-const productImage = image =>
-    image ? (image.startsWith('data:image/') || image.includes('/') ? image : `img/${image}`) : EMPTY_PRODUCT_IMAGE;
+const productImage = image => {
+    if (!image) return EMPTY_PRODUCT_IMAGE;
+    if (image.startsWith('data:image/')) return image;
+
+    const path = image.includes('/') ? image : `img/${image}`;
+    return path.startsWith('img/') ? `${path}?v=product-cutout-20261211` : path;
+};
 const API_URL = 'api/index.php';
 const SECURITY_QUESTIONS = {
     school: 'Apa nama sekolah pertama atau sekolah yang paling berkesan bagi Anda?',
