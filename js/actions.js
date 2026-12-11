@@ -1369,7 +1369,8 @@ function chart() {
                 pointHitRadius: 8,
                 borderWidth: 2,
                 fill: false,
-                tension: 0.4,
+                tension: 0.65,
+                cubicInterpolationMode: 'monotone',
             },
             {
                 label: 'Pengeluaran',
@@ -1381,7 +1382,8 @@ function chart() {
                 pointHitRadius: 8,
                 borderWidth: 2,
                 fill: false,
-                tension: 0.4,
+                tension: 0.65,
+                cubicInterpolationMode: 'monotone',
             },
             {
                 label: 'Laba/rugi',
@@ -1397,7 +1399,8 @@ function chart() {
                 borderWidth: 3,
                 backgroundColor: 'rgba(107,42,44,.08)',
                 fill: true,
-                tension: 0.4,
+                tension: 0.65,
+                cubicInterpolationMode: 'monotone',
             },
         ];
     } else {
@@ -1455,7 +1458,7 @@ function chart() {
             },
             scales: {
                 x: {
-                    offset: Boolean(selectedMonth),
+                    offset: false,
                     grid: { display: false },
                     ticks: selectedMonth
                         ? { autoSkip: false, maxRotation: 60, minRotation: 0, padding: 8 }
