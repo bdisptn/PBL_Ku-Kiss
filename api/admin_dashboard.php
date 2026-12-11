@@ -56,7 +56,7 @@ function admin_summary(array $admin): array
     unset($expense);
     return [
         'orders' => $orders,
-        'popular_cookies' => popular_cookie_list(),
+        'popular_products' => popular_product_list(),
         'expenses' => $expenses,
         'products' => $products,
         'categories' => category_list(),

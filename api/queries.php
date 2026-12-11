@@ -22,12 +22,16 @@ function product_list(bool $includeInactive = false): array
     return $products;
 }
 
-// Cookies terlaris pada batch tertutup terakhir yang memiliki penjualan lunas.
-function popular_cookie_list(): array
+// Produk terlaris pada batch tertutup terakhir yang memiliki penjualan lunas.
+function popular_product_list(bool $cookiesOnly = false): array
 {
+    $cookieFilter = $cookiesOnly
+        ? "AND p.aktif = TRUE AND c.nama_kategori = 'Cookies'"
+        : '';
+
     return db()
         ->query(
-            "WITH batch_cookie_sales AS (
+            "WITH batch_product_sales AS (
                  SELECT b.id_batch AS batch_id, b.nama_batch AS batch_name,
                         b.tanggal_buka AS batch_start_date,
                         p.id_produk AS id, p.kode_produk AS code, p.nama_produk AS name,
@@ -37,17 +41,18 @@ function popular_cookie_list(): array
                  FROM batch_po b
                  JOIN pesanan order_record ON order_record.id_batch = b.id_batch
                  JOIN detail_pesanan detail ON detail.id_pesanan = order_record.id_pesanan
-                 JOIN produk p ON p.id_produk = detail.id_produk AND p.aktif = TRUE
-                 JOIN kategori c ON c.id_kategori = p.id_kategori AND c.nama_kategori = 'Cookies'
+                 JOIN produk p ON p.id_produk = detail.id_produk
+                 LEFT JOIN kategori c ON c.id_kategori = p.id_kategori
                  WHERE b.status_batch IN ('ditutup', 'diproduksi', 'selesai')
                    AND order_record.status_pembayaran = 'Lunas'
                    AND order_record.status_pesanan <> 'Dibatalkan'
                    AND order_record.status_refund <> 'Selesai'
+                   {$cookieFilter}
                  GROUP BY b.id_batch, b.nama_batch, b.tanggal_buka, p.id_produk, c.id_kategori
              ),
              latest_batch_with_sales AS (
                  SELECT batch_id, batch_name
-                 FROM batch_cookie_sales
+                 FROM batch_product_sales
                  GROUP BY batch_id, batch_name, batch_start_date
                  ORDER BY batch_start_date DESC, batch_id DESC
                  LIMIT 1
@@ -55,11 +60,17 @@ function popular_cookie_list(): array
              SELECT sales.id, sales.code, sales.name, sales.description, sales.price,
                     sales.image_path, sales.category_id, sales.category_name, sales.active,
                     sales.sold_quantity, sales.batch_id, sales.batch_name
-             FROM batch_cookie_sales sales
+             FROM batch_product_sales sales
              JOIN latest_batch_with_sales latest USING (batch_id, batch_name)
              ORDER BY sales.sold_quantity DESC, sales.name, sales.id",
         )
         ->fetchAll();
+}
+
+// Best Seller pelanggan tetap hanya menampilkan cookies yang aktif.
+function popular_cookie_list(): array
+{
+    return popular_product_list(true);
 }
 
 // Daftar kategori yang ditampilkan pada katalog dan formulir produk.

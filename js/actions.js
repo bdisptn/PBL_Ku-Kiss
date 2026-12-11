@@ -1455,6 +1455,7 @@ function chart() {
             },
             scales: {
                 x: {
+                    offset: Boolean(selectedMonth),
                     grid: { display: false },
                     ticks: selectedMonth
                         ? { autoSkip: false, maxRotation: 60, minRotation: 0, padding: 8 }
