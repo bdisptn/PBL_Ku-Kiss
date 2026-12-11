@@ -25,7 +25,7 @@ try {
             'csrf' => $_SESSION['csrf'],
             'user' => $user,
             'products' => product_list(),
-            'popular_cookies' => popular_cookie_list(),
+            'popular_products' => popular_product_list(true),
             'categories' => category_list(),
             'delivery_areas' => delivery_area_list(),
             'active_batch' => active_batch_info(),

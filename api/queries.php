@@ -23,10 +23,10 @@ function product_list(bool $includeInactive = false): array
 }
 
 // Produk terlaris pada batch tertutup terakhir yang memiliki penjualan lunas.
-function popular_product_list(bool $cookiesOnly = false): array
+function popular_product_list(bool $activeOnly = false): array
 {
-    $cookieFilter = $cookiesOnly
-        ? "AND p.aktif = TRUE AND c.nama_kategori = 'Cookies'"
+    $activeFilter = $activeOnly
+        ? 'AND p.aktif = TRUE'
         : '';
 
     return db()
@@ -47,7 +47,7 @@ function popular_product_list(bool $cookiesOnly = false): array
                    AND order_record.status_pembayaran = 'Lunas'
                    AND order_record.status_pesanan <> 'Dibatalkan'
                    AND order_record.status_refund <> 'Selesai'
-                   {$cookieFilter}
+                   {$activeFilter}
                  GROUP BY b.id_batch, b.nama_batch, b.tanggal_buka, p.id_produk, c.id_kategori
              ),
              latest_batch_with_sales AS (
@@ -65,12 +65,6 @@ function popular_product_list(bool $cookiesOnly = false): array
              ORDER BY sales.sold_quantity DESC, sales.name, sales.id",
         )
         ->fetchAll();
-}
-
-// Best Seller pelanggan tetap hanya menampilkan cookies yang aktif.
-function popular_cookie_list(): array
-{
-    return popular_product_list(true);
 }
 
 // Daftar kategori yang ditampilkan pada katalog dan formulir produk.
