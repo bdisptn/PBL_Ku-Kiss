@@ -2406,10 +2406,8 @@ body.admin-menu-open {
     height: auto;
     aspect-ratio: 1;
     flex: 0 0 auto;
-    border-radius: 12px;
     object-fit: contain;
     box-shadow: none;
-    filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.2));
 }
 
 .popular-name {
