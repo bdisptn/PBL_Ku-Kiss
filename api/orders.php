@@ -616,25 +616,28 @@ function update_order(string $action, array $user): never
             if (!is_string($resolution) || !in_array($resolution, ['refunded', 'no_refund'], true)) {
                 throw new ApiException('Pilih penyelesaian refund yang valid.', 422);
             }
-            $refundIsPending =
+            $canResolveCancellation =
                 $order['status'] === 'Dibatalkan' &&
-                $order['payment_status'] === 'Lunas' &&
-                $order['refund_status'] === 'Menunggu';
-            $noRefundNeeded =
-                $order['status'] === 'Dibatalkan' &&
-                $order['payment_status'] !== 'Lunas' &&
-                $order['refund_status'] === 'Tidak Ada';
-            if (
-                ($resolution === 'refunded' && !$refundIsPending) ||
-                ($resolution === 'no_refund' && !$refundIsPending && !$noRefundNeeded)
-            ) {
+                in_array($order['refund_status'], ['Tidak Ada', 'Menunggu'], true);
+            if (!$canResolveCancellation) {
                 throw new ApiException('Penyelesaian hanya dapat dipilih untuk pesanan batal yang belum diselesaikan.', 409);
             }
             $refundStatus = $resolution === 'refunded' ? 'Selesai' : 'Tidak Perlu Refund';
-            $pdo->prepare(
-                'UPDATE pesanan SET status_refund = ?, refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
-         WHERE id_pesanan = ?',
-            )->execute([$refundStatus, $user['id'], $id]);
+            if ($resolution === 'refunded') {
+                $pdo->prepare(
+                    "UPDATE pesanan
+                     SET status_pembayaran = 'Lunas', status_refund = ?,
+                         refund_diproses_pada = CURRENT_TIMESTAMP, alasan_penolakan = NULL,
+                         id_admin = ?
+                     WHERE id_pesanan = ?",
+                )->execute([$refundStatus, $user['id'], $id]);
+            } else {
+                $pdo->prepare(
+                    'UPDATE pesanan
+                     SET status_refund = ?, refund_diproses_pada = CURRENT_TIMESTAMP, id_admin = ?
+                     WHERE id_pesanan = ?',
+                )->execute([$refundStatus, $user['id'], $id]);
+            }
             if ($resolution === 'refunded' && (float) $order['total'] > 0) {
                 $pdo->prepare(
                     "INSERT INTO pengeluaran

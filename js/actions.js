@@ -953,17 +953,17 @@ async function orderPayment(id, decision) {
 async function completeOrderRefund(id, resolution = 'refunded') {
     const order = orders.find(item => item.id === Number(id));
     const noRefund = resolution === 'no_refund';
-    const canResolveNoRefund =
+    const canResolveCancellation =
         order?.status === 'Dibatalkan' &&
-        (order.refund_status === 'Menunggu' || order.refund_status === 'Tidak Ada');
-    if (!order || (noRefund ? !canResolveNoRefund : order.refund_status !== 'Menunggu')) {
+        ['Menunggu', 'Tidak Ada'].includes(order.refund_status);
+    if (!canResolveCancellation) {
         return flash('Penyelesaian refund tidak tersedia untuk pesanan ini.');
     }
     if (
         !confirm(
             noRefund
                 ? `Selesaikan pembatalan pesanan #${id} tanpa refund? Pastikan tidak ada dana yang perlu dikembalikan.`
-                : `Pastikan dana refund pesanan #${id} sebesar ${rp(order.total)} sudah benar-benar dikembalikan. Tandai refund selesai?`,
+                : `Pastikan dana pesanan #${id} sebesar ${rp(order.total)} benar-benar sudah diterima dan dikembalikan. Jika pembayaran belum tercatat lunas, tindakan ini akan mencatatnya sebagai lunas untuk keperluan laporan. Tandai refund selesai?`,
         )
     )
         return;

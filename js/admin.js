@@ -626,7 +626,7 @@ const sales = ({ limit } = {}) => {
             order.status === 'Dibatalkan' && ['Menunggu', 'Tidak Ada'].includes(order.refund_status);
         const refund =
             canResolveCancellation
-                ? `<div class="refund-resolution-actions"><button type="button" class="btn btn-sm btn-outline-success" onclick="completeOrderRefund(${order.id},'refunded')" ${order.payment_status !== 'Lunas' ? 'disabled title="Pesanan belum dibayar, tidak ada dana yang dapat direfund."' : ''}>Selesai</button><button type="button" class="btn btn-sm btn-outline-secondary" onclick="completeOrderRefund(${order.id},'no_refund')">Selesai tanpa refund</button></div>`
+                ? `<div class="refund-resolution-actions"><button type="button" class="btn btn-sm btn-outline-success" onclick="completeOrderRefund(${order.id},'refunded')">Selesai refund</button><button type="button" class="btn btn-sm btn-outline-secondary" onclick="completeOrderRefund(${order.id},'no_refund')">Selesai tanpa refund</button></div>`
                 : order.refund_status === 'Selesai'
                   ? '<span class="badge text-bg-success">Refund selesai</span>'
                   : order.refund_status === 'Tidak Perlu Refund'
