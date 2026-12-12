@@ -1345,10 +1345,7 @@ function chart() {
         const incomeTotal = incomeByBatch.reduce((total, value) => total + value, 0);
         const expensesTotal = expensesByBatch.reduce((total, value) => total + value, 0);
         const profitTotal = incomeTotal - expensesTotal;
-        const hasBatches = monthBatches.length > 0;
-        labels = hasBatches ? [...monthBatches.map(batch => batch.nama), ''] : [];
-        const paddedChartSeries = values => (hasBatches ? [...values, null] : values);
-        const paddedPointRadius = values => (hasBatches ? [...values, 0] : values);
+        labels = monthBatches.map(batch => batch.nama);
         if (summary) {
             summary.hidden = false;
             $('#dashboardChartIncome').textContent = rp(incomeTotal);
@@ -1364,10 +1361,10 @@ function chart() {
         datasets = [
             {
                 label: 'Pemasukan',
-                data: paddedChartSeries(incomeByBatch),
+                data: incomeByBatch,
                 borderColor: '#00a884',
                 pointBackgroundColor: '#00a884',
-                pointRadius: paddedPointRadius(incomeByBatch.map(value => (value === 0 ? 0 : 3))),
+                pointRadius: incomeByBatch.map(value => (value === 0 ? 0 : 3)),
                 pointHoverRadius: 6,
                 pointHitRadius: 8,
                 borderWidth: 2,
@@ -1377,10 +1374,10 @@ function chart() {
             },
             {
                 label: 'Pengeluaran',
-                data: paddedChartSeries(expensesByBatch),
+                data: expensesByBatch,
                 borderColor: '#e15b64',
                 pointBackgroundColor: '#e15b64',
-                pointRadius: paddedPointRadius(expensesByBatch.map(value => (value === 0 ? 0 : 3))),
+                pointRadius: expensesByBatch.map(value => (value === 0 ? 0 : 3)),
                 pointHoverRadius: 6,
                 pointHitRadius: 8,
                 borderWidth: 2,
@@ -1390,13 +1387,13 @@ function chart() {
             },
             {
                 label: 'Laba/rugi',
-                data: paddedChartSeries(profitByBatch),
+                data: profitByBatch,
                 borderColor: '#6b2a2c',
                 segment: {
                     borderColor: context => (context.p1.parsed.y < 0 ? '#dc3545' : '#6b2a2c'),
                 },
                 pointBackgroundColor: profitByBatch.map(value => (value < 0 ? '#dc3545' : '#6b2a2c')),
-                pointRadius: paddedPointRadius(profitByBatch.map(value => (value === 0 ? 0 : 4))),
+                pointRadius: profitByBatch.map(value => (value === 0 ? 0 : 4)),
                 pointHoverRadius: 6,
                 pointHitRadius: 8,
                 borderWidth: 3,
@@ -1452,7 +1449,6 @@ function chart() {
                     titleColor: '#fff',
                     bodyColor: '#fff',
                     padding: 12,
-                    filter: context => !selectedMonth || context.dataIndex < labels.length - 1,
                     callbacks: {
                         title: context =>
                             selectedMonth ? `Batch: ${context[0].label}` : context[0].label,
@@ -1462,10 +1458,16 @@ function chart() {
             },
             scales: {
                 x: {
-                    offset: false,
+                    offset: Boolean(selectedMonth && labels.length === 1),
                     grid: { display: false },
                     ticks: selectedMonth
-                        ? { autoSkip: false, maxRotation: 60, minRotation: 0, padding: 8 }
+                        ? {
+                              autoSkip: true,
+                              maxTicksLimit: Math.max(2, Math.floor(canvas.parentElement.clientWidth / 100)),
+                              maxRotation: 60,
+                              minRotation: 0,
+                              padding: 8,
+                          }
                         : { autoSkip: true, maxTicksLimit: 12, padding: 8 },
                     title: { display: Boolean(selectedMonth), text: 'Batch PO' },
                 },
