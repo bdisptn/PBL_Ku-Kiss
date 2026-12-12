@@ -30,7 +30,7 @@ ALTER TABLE pengeluaran
         satuan_bahan IS NULL OR satuan_bahan IN ('gram', 'pcs', 'ml')
     ),
     ADD CONSTRAINT chk_pengeluaran_jenis CHECK (
-        jenis_pengeluaran IN ('Operasional', 'Tenaga Kerja', 'Bahan Baku', 'Dana Darurat')
+        jenis_pengeluaran IN ('Operasional', 'Tenaga Kerja', 'Bahan Baku', 'Dana Darurat', 'Refund')
     ),
     ADD CONSTRAINT chk_pengeluaran_jumlah_bahan CHECK (
         jumlah_bahan IS NULL OR (
