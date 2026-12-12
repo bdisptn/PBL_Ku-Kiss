@@ -614,7 +614,7 @@ const sales = ({ limit } = {}) => {
         const canUploadEvidence = order.status !== 'Dibatalkan' && order.payment_status !== 'Ditolak';
         const uploadEvidenceControl = stage =>
             canUploadEvidence
-                ? `<button class="btn btn-sm btn-outline-maroon" onclick="uploadOrderEvidence(${order.id},'${stage}')">Unggah foto</button>`
+                ? `<button class="btn btn-sm btn-outline-maroon order-evidence-upload" onclick="uploadOrderEvidence(${order.id},'${stage}')">Unggah foto</button>`
                 : '<span class="text-muted">Tidak dapat diunggah</span>';
         const customerCancelled = order.status === 'Dibatalkan' && order.payment_status === 'Menunggu Verifikasi';
         const payment = customerCancelled
@@ -643,7 +643,9 @@ const sales = ({ limit } = {}) => {
                             ? ['Telah Diterima', 'Selesai'].includes(nextStep)
                             : nextStep === 'Pesanan telah diambil';
                     const missingEvidence = [];
-                    if (needsFinalEvidence && !hasEvidence('before')) missingEvidence.push('sebelum dikirim');
+                    if (needsFinalEvidence && !hasEvidence('before')) {
+                        missingEvidence.push(order.fulfillment === 'pickup' ? 'sebelum diterima pelanggan' : 'sebelum dikirim');
+                    }
                     if (needsFinalEvidence && order.fulfillment === 'delivery' && !hasEvidence('after')) {
                         missingEvidence.push('setelah dikirim');
                     }
@@ -677,7 +679,7 @@ const sales = ({ limit } = {}) => {
                   'Refund',
                   'Bukti bayar',
                   'Status pesanan',
-                  'Bukti sebelum dikirim',
+                  'Bukti sebelum dikirim/diterima',
                   'Bukti setelah dikirim',
               ],
               rows,

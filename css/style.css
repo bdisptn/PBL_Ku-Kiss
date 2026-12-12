@@ -1046,6 +1046,24 @@ body.admin-menu-open {
     font-size: clamp(13px, 1vw, 14px);
 }
 
+.admin-card .admin-orders-table th:nth-last-child(-n + 2),
+.admin-card .admin-orders-table td:nth-last-child(-n + 2) {
+    width: 140px;
+    min-width: 140px;
+}
+
+.admin-card .admin-orders-table .order-evidence-upload {
+    display: inline-flex;
+    width: 112px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 10px;
+    font-size: 14px;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
 .admin-product-thumbnail {
     width: 60px;
     height: 60px;

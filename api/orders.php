@@ -68,7 +68,8 @@ function create_feedback(array $user): never
     try {
         if ($orderId !== null) {
             $stmt = $pdo->prepare(
-                'SELECT bukti_sesudah_path
+                'SELECT metode_pengambilan AS fulfillment,
+                        bukti_sebelum_path, bukti_sesudah_path
            FROM pesanan WHERE id_pesanan = ? AND id_pelanggan = ? FOR UPDATE',
             );
             $stmt->execute([$orderId, $user['id']]);
@@ -76,9 +77,14 @@ function create_feedback(array $user): never
             if (!$order) {
                 throw new ApiException('Pesanan tidak ditemukan untuk akun ini.', 404);
             }
-            if (!$order['bukti_sesudah_path']) {
+            $feedbackEvidence = $order['fulfillment'] === 'pickup'
+                ? $order['bukti_sebelum_path']
+                : $order['bukti_sesudah_path'];
+            if (!$feedbackEvidence) {
                 throw new ApiException(
-                    'Feedback pesanan dapat dikirim setelah bukti akhir pesanan diunggah admin.',
+                    $order['fulfillment'] === 'pickup'
+                        ? 'Feedback pesanan dapat dikirim setelah bukti sebelum diterima diunggah admin.'
+                        : 'Feedback pesanan dapat dikirim setelah bukti akhir pengantaran diunggah admin.',
                     409,
                 );
             }
@@ -186,7 +192,7 @@ function cancel_order(array $user): never
     json_response(['message' => 'Pesanan berhasil dibatalkan.']);
 }
 
-// Menyimpan bukti foto sebelum/sesudah pengantaran untuk pesanan tertentu.
+// Menyimpan bukti foto sebelum pesanan dikirim/diterima dan setelah pengantaran.
 function save_order_evidence(): never
 {
     csrf_check();
@@ -223,20 +229,25 @@ function save_order_evidence(): never
         }
         $path = uploaded_image('image', 'storage/evidence', true, 1024 * 1024, 'Foto bukti wajib diunggah.');
         $pdo->prepare('UPDATE pesanan SET ' . $column . ' = ? WHERE id_pesanan = ?')->execute([$path, $id]);
-        if ($stage === 'after') {
+        $feedbackEvidenceUploaded =
+            $stage === 'after' || ($stage === 'before' && $order['fulfillment'] === 'pickup');
+        if ($feedbackEvidenceUploaded) {
             $pdo->prepare(
                 "DELETE FROM notifikasi_aplikasi
                  WHERE id_pelanggan = ? AND id_pesanan = ? AND jenis_notifikasi = 'order_evidence_uploaded'",
             )->execute([(int) $order['customer_id'], $id]);
+            $evidenceLabel = $order['fulfillment'] === 'pickup'
+                ? 'bukti sebelum pesanan diambil'
+                : 'bukti akhir pesanan';
             $message = (bool) $order['has_feedback']
-                ? "Admin telah mengunggah bukti akhir pesanan #$id. Buka detail pesanan untuk melihat foto."
-                : "Admin telah mengunggah bukti akhir pesanan #$id. Buka detail pesanan untuk melihat foto dan memberikan feedback.";
+                ? "Admin telah mengunggah $evidenceLabel #$id. Buka detail pesanan untuk melihat foto."
+                : "Admin telah mengunggah $evidenceLabel #$id. Buka detail pesanan untuk melihat foto dan memberikan feedback.";
             notify_customer(
                 $pdo,
                 (int) $order['customer_id'],
                 $id,
                 'order_evidence_uploaded',
-                'Bukti akhir pesanan telah diunggah',
+                'Bukti pesanan telah diunggah',
                 $message,
             );
         }
@@ -672,7 +683,10 @@ function update_order(string $action, array $user): never
                 ? in_array($data['status'], ['Telah Diterima', 'Selesai'], true)
                 : $data['status'] === 'Pesanan telah diambil';
             if ($requiresFinalEvidence && empty($order['evidence_before_path'])) {
-                throw new ApiException('Unggah bukti sebelum dikirim sebelum melanjutkan status pesanan.', 409);
+                $message = $order['fulfillment'] === 'pickup'
+                    ? 'Unggah bukti sebelum diterima pelanggan sebelum melanjutkan status pesanan.'
+                    : 'Unggah bukti sebelum dikirim sebelum melanjutkan status pesanan.';
+                throw new ApiException($message, 409);
             }
             if ($requiresFinalEvidence && $order['fulfillment'] === 'delivery' && empty($order['evidence_after_path'])) {
                 throw new ApiException('Unggah bukti setelah dikirim sebelum melanjutkan status pesanan.', 409);

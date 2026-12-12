@@ -97,7 +97,8 @@ function orderCancellationEligibility(order) {
 // dan URL aman untuk bukti pengantaran yang dilayani oleh endpoint privat.
 const customerOrderEvidenceUrl = (id, stage) =>
     `${API_URL}?action=order-evidence&id=${encodeURIComponent(id)}&stage=${encodeURIComponent(stage)}`;
-const isEligibleForOrderFeedback = order => Boolean(order.evidence_after_path);
+const isEligibleForOrderFeedback = order =>
+    Boolean(order.fulfillment === 'pickup' ? order.evidence_before_path : order.evidence_after_path);
 const canLeaveOrderFeedback = order => isEligibleForOrderFeedback(order) && !order.has_feedback;
 
 function loadCustomerNotifications() {
@@ -675,7 +676,7 @@ const P = {
       ${
           pesanan.evidence_before_path || pesanan.evidence_after_path
               ? `<section class="box3d order-shipping-evidence mt-3"><h6 class="text-maroon">Bukti proses pesanan</h6><div class="order-evidence-gallery">
-        ${pesanan.evidence_before_path ? `<figure class="order-evidence-card"><figcaption>Pesanan disiapkan</figcaption><img class="order-shipping-evidence-image" src="${customerOrderEvidenceUrl(pesanan.id, 'before')}" alt="Bukti pesanan ${pesanan.id} sebelum dikirim" loading="lazy"></figure>` : ''}
+        ${pesanan.evidence_before_path ? `<figure class="order-evidence-card"><figcaption>${delivery ? 'Pesanan disiapkan sebelum dikirim' : 'Pesanan sebelum diterima'}</figcaption><img class="order-shipping-evidence-image" src="${customerOrderEvidenceUrl(pesanan.id, 'before')}" alt="${delivery ? `Bukti pesanan ${pesanan.id} sebelum dikirim` : `Bukti pesanan ${pesanan.id} sebelum diterima`}" loading="lazy"></figure>` : ''}
         ${delivery && pesanan.evidence_after_path ? `<figure class="order-evidence-card"><figcaption>Pesanan selesai dikirim</figcaption><img class="order-shipping-evidence-image" src="${customerOrderEvidenceUrl(pesanan.id, 'after')}" alt="Bukti pesanan ${pesanan.id} setelah dikirim" loading="lazy"></figure>` : ''}
       </div></section>`
               : ''
